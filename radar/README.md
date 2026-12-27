@@ -108,11 +108,22 @@ Seul PROUVÉ valide le critère D. Limites : YZi Labs et Coinbase Ventures n'ont
 
 `radar recalcul` remet à jour investisseurs, prix, contrat et notes sans appel au modèle.
 
+## Empreinte cachée : ce qui la repère
+
+| Piste | État |
+|---|---|
+| Pages nouvelles ou modifiées de la documentation, liées au problème | la plus utile ; la détection des nouvelles pages commence au 2e passage |
+| Paquets npm publiés depuis moins de 60 jours | pour les projets qui publient du code |
+| Multisig, domaine, entité légale, portefeuilles de fonds | faits fiables mais rarement liés au problème |
+| App Store, GitHub | refusés depuis un serveur cloud ; à vérifier sur votre machine |
+| « Déjà dans la presse ? » | GDELT ; s'il ne répond pas, comptage dans nos sources et Hacker News (plus faible) |
+
+Une empreinte reste rare : la plupart des passages n'en trouvent pas.
+
 ## Sans équivalent gratuit
 
 - Gros déposants d'un protocole : non suivis.
 - X / Twitter : seuls les relais (presse, Farcaster, blogs, `inbox/`) sont lus. « Pump organisé » n'y voit rien.
-- « Peu relevé » : dépend de GDELT. S'il ne répond pas, l'empreinte reste « partielle » et aucune alerte ne part.
 - Recherche dans Google Play : interdite aux robots.
 - Documents SEC : il faut `SEC_CONTACT_EMAIL` dans `.env` (gratuit).
 - Pages portefeuille YZi Labs et Coinbase Ventures : illisibles sans navigateur.

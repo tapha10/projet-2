@@ -319,11 +319,6 @@ def rdap(p, ctx):
     return [fact("RDAP", f"Domaine {dom} enregistré le {ev.get('registration', 'inconnu')}", f"https://rdap.org/domain/{dom}")]
 
 
-PISTES = {"App Store": appstore, "Google Play": googleplay, "Entité légale et archives": legal, "API de trading / funding": trading_api,
-          "Sous-domaines": subdomains, "GitHub": github, "On-chain": onchain, "Multisig": multisig, "Trésorerie": treasury, "Offres d'emploi": jobs, "RDAP": rdap,
-          "Portefeuilles de fonds": lambda p, ctx: investors(p)}
-
-
 def investigate(p, ctx):
     facts, empty = [], []
     for name, fn in PISTES.items():
@@ -359,6 +354,125 @@ def fund_articles(p):
     return None
 
 
+def _sitemap(url, depth=0):
+    """[(adresse, date de modification)] d'un plan de site, index compris."""
+    try:
+        s, _, body = http.fetch(url, ttl=6 * 3600, timeout=30)
+    except Exception:
+        return []
+    if s >= 400:
+        return []
+    xml = body.decode("utf-8", "replace")
+    if "<sitemapindex" in xml:
+        kids = re.findall(r"<loc>\s*(.*?)\s*</loc>", xml)[:6] if depth < 1 else []
+        return [x for k in kids for x in _sitemap(k.replace("&amp;", "&"), depth + 1)]
+    out = []
+    for block in re.findall(r"<url>(.*?)</url>", xml, re.S):
+        loc, mod = re.search(r"<loc>\s*(.*?)\s*</loc>", block), re.search(r"<lastmod>\s*([\d-]{10})", block)
+        if loc:
+            out.append((loc.group(1).replace("&amp;", "&"), mod.group(1) if mod else None))
+    return out
+
+
+def recent_pages(urls, days, today):
+    """Pages modifiées récemment. Si presque tout porte la même date, c'est une reconstruction du site : ignoré."""
+    dated = [(u, m) for u, m in urls if m]
+    if len(dated) > 5:
+        top = max(sum(m == x for _, m in dated) for x in {m for _, m in dated})
+        if top > len(dated) * 0.6:
+            return []
+    since = (today - timedelta(days=days)).date().isoformat()
+    return sorted(((u, m) for u, m in dated if m >= since), key=lambda x: x[1], reverse=True)
+
+
+STOP = {"with", "their", "from", "that", "this", "into", "for", "the", "and", "problem", "systems", "additional", "find", "pay"}
+
+
+def find_terms(t, terms):
+    """Une expression entière, sinon deux mots significatifs différents à moins de 300 caractères."""
+    for term in terms:
+        m = re.search(rf"(?<![\w-]){re.escape(term)}(?![\w-])", t, re.I)
+        if m:
+            return m
+    words = {w for term in terms for w in re.findall(r"[A-Za-z]+", term) if (len(w) >= 4 or w.isupper()) and w.lower() not in STOP}
+    if len(words) < 2:
+        return None
+    hits = list(re.finditer(r"(?<![\w-])(" + "|".join(sorted(words, key=len, reverse=True)) + r")(?![\w-])", t, re.I))
+    for a, b in zip(hits, hits[1:]):
+        if a.group(1).lower() != b.group(1).lower() and b.start() - a.start() < 300:
+            return a
+    return None
+
+
+def docs_changes(p, ctx):
+    """Empreinte : ce qui vient d'apparaître ou de changer dans la documentation et le site, lié au problème."""
+    dom = _domain(p)
+    if not dom:
+        return []
+    hosts = [f"docs.{dom}", dom] + [text.domain(l) for l in ctx.get("links", []) if re.match(r"https?://docs\.", l)]
+    urls = []
+    for h in list(dict.fromkeys(hosts))[:4]:
+        urls += _sitemap(f"https://{h}/sitemap.xml")
+    if not urls:
+        return []
+    key = f"docs:{p['slug']}"
+    old = db.one("SELECT valeur FROM instantanes WHERE cle=?", key)
+    known_urls = set(json.loads(old["valeur"])) if old else None
+    db.run("INSERT OR REPLACE INTO instantanes VALUES(?,?,?)", key, db.iso(), json.dumps(sorted(u for u, _ in urls)))
+    new = [(u, m, "nouvelle page") for u, m in urls if known_urls and u not in known_urls]
+    changed = [(u, m, "page modifiée") for u, m in recent_pages(urls, 60, db.now())]
+    terms = [t for t in ctx.get("mots", []) if len(t) > 3]
+    cands = list(dict((u, (u, m, k)) for u, m, k in changed + new).values())
+    cands.sort(key=lambda c: (c[2] == "nouvelle page", sum(t.lower() in c[0].lower() for t in terms), c[1] or ""), reverse=True)
+    out = []
+    for url, mod, kind in cands[:12]:
+        try:
+            s, ctype, body = http.fetch(url, ttl=86400, timeout=30)
+        except Exception:
+            continue
+        if s >= 400 or "html" not in ctype:
+            continue
+        title, t = text.html_text(body.decode("utf-8", "replace"))[:2]
+        hit = find_terms(t, terms)
+        if not hit and kind != "nouvelle page":
+            continue
+        i = hit.start() if hit else 0
+        extrait = " ".join(t[max(0, i - 150): i + 250].split())
+        out.append(fact("Documentation récente", f"{kind} « {title[:80]} »" + (f" ({mod})" if mod else "") + f" : {extrait}",
+                        url, date=mod, extrait=" ".join(t[i:i + 80].split())))
+        if len(out) >= 3:
+            break
+    return out
+
+
+def npm_packages(p, ctx):
+    """Paquets de code publiés récemment par le projet (équivalent gratuit de l'activité GitHub)."""
+    name, dom = _name(p).lower().replace(" ", ""), _domain(p)
+    d = http.try_json(f"https://registry.npmjs.org/-/v1/search?text={quote(name)}&size=20", ttl=86400) or {}
+    since = (db.now() - timedelta(days=60)).date().isoformat()
+    out = []
+    for o in d.get("objects", []):
+        pk = o["package"]
+        links = " ".join(str(v) for v in (pk.get("links") or {}).values())
+        official = (dom and dom in links) or pk["name"].startswith(f"@{name}/") or pk["name"].startswith(f"@{name}-")
+        when = (pk.get("date") or "")[:10]
+        if official and when >= since:
+            out.append(fact("Paquet de code", f"Paquet {pk['name']} publié le {when} : {(pk.get('description') or 'sans description')[:200]}",
+                            f"https://www.npmjs.com/package/{pk['name']}", date=when, extrait=pk["name"]))
+    return out[:3]
+
+
+def fallback_reported(name, terms, ours):
+    """GDELT muet : on compte dans nos propres sources de presse et sur Hacker News (vérification plus faible)."""
+    hn_url = f"https://hn.algolia.com/api/v1/search?query={quote(name + ' ' + (terms or ''))}&tags=story"
+    corpus = db.one("SELECT COUNT(*) n FROM docs d JOIN sources s ON s.name=d.source WHERE s.groupe IN ('media','fonds','recherche')")["n"]
+    hn = http.try_json(hn_url, ttl=86400)
+    if corpus < 300 or hn is None:  # trop peu de matière pour conclure
+        return None, hn_url, ours
+    hits = sum(name.lower() in (h.get("title") or "").lower() for h in hn.get("hits", []))
+    return ours + hits <= 2, hn_url, ours + hits
+
+
 def little_reported(p, terms):
     """Le fait est-il déjà repris par des médias ? True = peu relevé, None = invérifiable."""
     name = _name(p)
@@ -368,6 +482,12 @@ def little_reported(p, terms):
     try:
         d = http.get_json(url, ttl=86400)
     except Exception:
-        return None, url, ours
+        return fallback_reported(name, terms, ours)
     n = len({a.get("domain") for a in d.get("articles", [])})
     return n <= 2 and ours <= 2, url, max(n, ours)
+
+
+PISTES = {"App Store": appstore, "Google Play": googleplay, "Entité légale et archives": legal, "API de trading / funding": trading_api,
+          "Sous-domaines": subdomains, "GitHub": github, "On-chain": onchain, "Multisig": multisig, "Trésorerie": treasury, "Offres d'emploi": jobs, "RDAP": rdap,
+          "Documentation récente": docs_changes, "Paquets de code": npm_packages,
+          "Portefeuilles de fonds": lambda p, ctx: investors(p)}

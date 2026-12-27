@@ -8,6 +8,7 @@ from pathlib import Path
 os.environ["RADAR_DATA"] = tempfile.mkdtemp()
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
+from radarlib import footprints
 from radarlib import config, db, extract, llm, market, scoring, security, text  # noqa: E402
 
 config.cfg()
@@ -176,3 +177,16 @@ def test_form_d_ignore_les_homonymes():
     assert not backers.same_company("Aster", "BRV Aster Fund II, L.P.")
     assert not backers.same_company("Derive", "Derive-Ventures I, LLC")
     assert not backers.same_company("Aster", "Master Data Inc")
+
+
+def test_pages_recentes_ignore_reconstruction_du_site():
+    today = db.parse_date("2026-12-27")
+    rebuilt = [(f"u{i}", "2026-12-26") for i in range(20)]
+    assert footprints.recent_pages(rebuilt, 60, today) == []
+    real = [("a", "2026-12-20"), ("b", "2025-01-01"), ("c", "2026-11-30"), ("d", None)]
+    assert [u for u, _ in footprints.recent_pages(real, 60, today)] == ["a", "c"]
+
+
+def test_recherche_des_mots_du_probleme():
+    assert footprints.find_terms("Our AI agents hunt vulnerabilities daily.", ["AI-accelerated", "find vulnerabilities"])
+    assert not footprints.find_terms("Vulnerabilities are listed here.", ["AI-accelerated", "find vulnerabilities"])

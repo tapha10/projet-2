@@ -264,6 +264,7 @@ def build(slug, pid, match_info=None, lot="neuf", existing=None):
     sec_data, cid, addr = security.goplus(plats) if plats else (None, None, None)
     ctx = {"pages": pages, "links": links, "goplus": sec_data, "chaine_id": cid, "adresse": addr}
     footprints.portfolio_snapshot()
+    ctx["mots"] = list(dict.fromkeys(json.loads(pb["mots"] or "[]")))
     facts, empty = footprints.investigate(p, ctx)
     # seconde recherche ciblée : pistes tombées en erreur et export texte complet de la documentation
     failed = [n for n in footprints.PISTES if any(e.startswith(n + " : inaccessible") for e in empty)]
@@ -383,7 +384,7 @@ def build(slug, pid, match_info=None, lot="neuf", existing=None):
     if cr["G"]["v"] in ("OUI", "PARTIEL"):
         g = (strong or maybe)[0]
         page = page_text(g["lien"])
-        claims.append(("G", g["fait"], page[:500] + "\n[…]\n" + around(page, footprints._name(p), 3500)))
+        claims.append(("G", g["fait"], page[:500] + "\n[…]\n" + around(page, g.get("extrait") or footprints._name(p), 3500)))
     if a.get("lien_token") and a["lien_token"].get("clair"):
         claims.append(("token", a["lien_token"].get("explication", ""), around(pages[a["lien_token"]["url"]], a["lien_token"]["citation"])))
     block = "\n\n".join(f"cle={c}\nAffirmation : {llm.data_block(x)}\nPage rouverte : {llm.data_block(y or '(page illisible)')}" for c, x, y in claims)
