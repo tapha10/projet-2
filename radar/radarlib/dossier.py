@@ -364,14 +364,15 @@ def build(slug, pid, match_info=None, lot="neuf", existing=None):
     claims = []
     if cr["A"]["v"] != "INCONNU":
         t = page_text(best["url"]) or (db.one("SELECT texte FROM docs WHERE id=?", best["doc_id"])["texte"])
-        claims.append(("A", f"{best['qui']} exprime ce problème : {pb['texte']}", around(t, best["citation"])))
+        claims.append(("A", f"{best['qui']} exprime ce problème : {pb['texte']}", t[:700] + "\n[…]\n" + around(t, best["citation"])))
     if cr["B"]["v"] in ("OUI", "PARTIEL") and phrase_url:
         claims.append(("B", f"Le projet propose une solution à ce problème : {pb['texte']}", around(page_text(phrase_url) or p["description"], phrase)))
     if backing:
         claims.append(("D", f"Le fonds qui publie ce texte déclare avoir lui-même investi dans {p['nom']}", backing["extrait"]))
     if cr["G"]["v"] in ("OUI", "PARTIEL"):
         g = (strong or maybe)[0]
-        claims.append(("G", g["fait"], page_text(g["lien"])[:4000]))
+        page = page_text(g["lien"])
+        claims.append(("G", g["fait"], page[:500] + "\n[…]\n" + around(page, footprints._name(p), 3500)))
     if a.get("lien_token") and a["lien_token"].get("clair"):
         claims.append(("token", a["lien_token"].get("explication", ""), around(pages[a["lien_token"]["url"]], a["lien_token"]["citation"])))
     block = "\n\n".join(f"cle={c}\nAffirmation : {llm.data_block(x)}\nPage rouverte : {llm.data_block(y or '(page illisible)')}" for c, x, y in claims)
