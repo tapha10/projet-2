@@ -152,3 +152,27 @@ def test_unlocks_estimes_depuis_offre():
     r = market.analyse_supply(supply)
     assert r["date"] and r["pct"] == 3.0 and r["sauts"] >= 5
     assert market.analyse_supply([(d, 100.0) for d in range(180)])["date"] is None
+
+
+def test_pages_entieres_et_mot_entier():
+    page = "x " * 20000 + " Our investors include Hashed. " + "y " * 2000
+    assert "Our investors include Hashed" in text.relevant({"https://p.test": page}, budget=5000)
+    assert not text.mentions_word("Aster", "the master plan")
+    assert text.mentions_word("Aster", "Trade on Aster today")
+
+
+def test_soutien_annonce_n_est_pas_prouve():
+    from radarlib import dossier
+    base = {"confirmes": {}, "annonces": ["Fonds X"], "site": {}, "levees": [{"url": "u"}]}
+    assert dossier.backing_criterion(base, [], "s")["v"] == "PARTIEL"
+    assert dossier.backing_criterion(dict(base, confirmes={"Hashed": "l"}), [], "s")["v"] == "OUI"
+    assert dossier.backing_criterion(dict(base, annonces=[], levees=[]), [], "s")["v"] == "INCONNU"
+
+
+
+def test_form_d_ignore_les_homonymes():
+    from radarlib import backers
+    assert backers.same_company("Immunefi", "Immunefi Tea Club Ltd")
+    assert not backers.same_company("Aster", "BRV Aster Fund II, L.P.")
+    assert not backers.same_company("Derive", "Derive-Ventures I, LLC")
+    assert not backers.same_company("Aster", "Master Data Inc")

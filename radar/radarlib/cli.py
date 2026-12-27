@@ -4,7 +4,7 @@ import json
 import signal
 import sys
 
-from . import alerts, collect, config, daemon, db, dossier, footprints, llm, market, projects, recap, scoring
+from . import alerts, backers, collect, config, daemon, db, dossier, footprints, llm, market, projects, recap, scoring, security
 
 
 def statut():
@@ -42,6 +42,10 @@ def show_dossier(token):
             json.loads(r["donnees"])["symbole"] for r in db.q("SELECT donnees FROM dossiers ORDER BY score DESC LIMIT 30")) or "aucun")
         return
     print(alerts.format_alert(d))
+    if d.get("derriere"):
+        print("\n" + backers.show(d["derriere"], d["nom"]))
+    for m in d.get("equipe", []):
+        print(f"[ANNONCÉ] équipe : {m.get('nom')} — {m.get('role')} {m.get('url')}")
     print(f"\n— Détail (mis à jour {row['maj'][:16]}) — {d['motif']}")
     pts = config.cfg()["points"]
     for k in "ABGCDEF":
@@ -64,6 +68,47 @@ def show_dossier(token):
     for c in d.get("match", {}).get("candidats", []):
         print(f"  - {c.get('slug')} : {c.get('pourquoi')}")
     print("AVOCAT DU DIABLE  " + " | ".join([str(d["diable"].get("argument_principal"))] + list(d["diable"].get("autres", []))))
+
+
+def derriere(token):
+    """Qui est derrière n'importe quel projet, sans appel au modèle."""
+    t = token.lower()
+    rows = db.q("SELECT * FROM projets WHERE lower(slug)=? OR lower(nom)=? OR lower(symbole)=? ORDER BY gecko_id IS NULL", t, t, t)
+    if not rows:
+        print(f"Projet « {token} » inconnu (lancez `radar scan` d'abord).")
+        return
+    rows.sort(key=lambda r: (r["gecko_id"] is None, -(projects.extra(r).get("tvl") or 0)))
+    footprints.portfolio_snapshot()
+    print(backers.show(backers.profile(rows[0]), rows[0]["nom"]))
+
+
+def recalcul():
+    """Recalcule sans le modèle : investisseurs, usage, prix, contrat, note et couleur de chaque dossier."""
+    collect.load_sources()
+    footprints.portfolio_snapshot(force=True)
+    for row in db.q("SELECT * FROM dossiers ORDER BY score DESC"):
+        d, p = json.loads(row["donnees"]), projects.get(row["slug"])
+        if not p:
+            continue
+        pages, links, raw = projects.site_pages(p)
+        who = backers.profile(p, pages)
+        d["derriere"] = who
+        d["criteres"]["D"] = dossier.backing_criterion(who, [], p["url"])
+        q = market.quote(p["gecko_id"], ttl=0) if p["gecko_id"] else None
+        if q and q.get("prix"):
+            safety = security.check(p, q, pages, raw, d.get("unlock"), links)
+            safety.pop("goplus", None)
+            d.update(prix=q, securite=safety, token=True, symbole=q["symbole"])
+        sec = d.get("securite", {})
+        before = d["score"]
+        d["score"] = scoring.score(d["criteres"])
+        color, why = scoring.decide(d["criteres"], d.get("lien_token"), d["fenetre"]["statut"], sec.get("eliminatoires", []),
+                                    sec.get("non_verifies", []), d.get("declencheurs"))
+        if not d.get("token"):
+            color, why = ("⚪", "pas encore de token") if d["score"] >= config.cfg()["decision"]["surveiller"] else ("✖", "pas de token et score trop faible")
+        d.update(couleur=color, motif=why)
+        dossier.save(d, row["probleme_id"])
+        print(f"{color} {d['symbole']:<10} {before:g} → {d['score']:g}  {why}\n     D {d['criteres']['D']['v']} : {d['criteres']['D']['raison'][:200]}")
 
 
 def bilan(path=None):
@@ -121,6 +166,8 @@ def main():
     r.add_argument("--envoyer", action="store_true")
     sub.add_parser("bilan").add_argument("--csv")
     sub.add_parser("run")
+    sub.add_parser("derriere").add_argument("token")
+    sub.add_parser("recalcul")
     sub.add_parser("telegram-test")
     sub.add_parser("worker").add_argument("nom", choices=daemon.WORKERS)
     a = ap.parse_args()
@@ -137,6 +184,10 @@ def main():
         alerts.send(msg, "recap") if a.envoyer else print(msg)
     elif a.cmd == "bilan":
         bilan(a.csv)
+    elif a.cmd == "derriere":
+        derriere(a.token)
+    elif a.cmd == "recalcul":
+        recalcul()
     elif a.cmd == "run":
         daemon.supervise()
     elif a.cmd == "worker":

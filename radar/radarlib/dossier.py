@@ -7,7 +7,7 @@ from datetime import timedelta
 
 import numpy as np
 
-from . import alerts, config, db, extract, footprints, http, llm, market, nlp, projects, scoring, security, text
+from . import alerts, backers, config, db, extract, footprints, http, llm, market, nlp, projects, scoring, security, text
 
 
 # ---------- Matching ----------
@@ -143,6 +143,7 @@ Réponds : {
 "unlock":{"date":"AAAA-MM-JJ ou null","pct":nombre ou null,"citation":"copie EXACTE","url":"..."},
 "catalyseur":{"quoi":"... ou null","date":"AAAA-MM-JJ ou null","citation":"copie EXACTE","url":"..."},
 "investisseurs_annonces":["noms affirmés par le projet lui-même"],
+"equipe":[{"nom":"personne","role":"...","citation":"copie EXACTE d'une phrase des pages qui la nomme","url":"..."}],
 "empreintes":[{"id":N,"specifique":true/false,"apprend_non_affiche":true/false,"interpretation":"ce qu'on en déduit","niveau_deduction":"INDICE|RUMEUR",
 "explication_banale":"...","va_dans_le_sens":true/false,"terme_recherche":"mot précis à chercher dans la presse pour savoir si c'est déjà repris"}]}
 Règles : « hébergé chez Cloudflare », « société aux Seychelles » seuls, « code copié d'un projet connu » ne sont PAS spécifiques.
@@ -156,7 +157,7 @@ rouverte à l'instant. La page dit-elle bien ce qui est affirmé ? Sois strict :
 Réponds : {"resultats":[{"cle":"...","confirme":true/false,"raison":"..."}]}"""
 
 
-def around(page, quote, width=1500):
+def around(page, quote, width=3000):
     if not quote:
         return page[:width]
     i = page.lower().find(quote.lower()[:40])
@@ -194,8 +195,9 @@ def crit(v, raison, lien=None, date=None):
 def mention_counts(p, days=30):
     since = db.iso(db.now() - timedelta(days=days))
     name = footprints._name(p)
-    return db.one("SELECT COUNT(*) n FROM docs WHERE vu>=? AND (publie IS NULL OR publie>=?) AND texte LIKE ? AND doublon_de IS NULL",
-                  since, since, f"%{name}%")["n"]
+    rows = db.q("SELECT texte FROM docs WHERE vu>=? AND (publie IS NULL OR publie>=?) AND texte LIKE ? AND doublon_de IS NULL",
+                since, since, f"%{name}%")
+    return sum(text.mentions_word(name, r["texte"]) for r in rows)
 
 
 def triggers(p, pb, facts, analysis):
@@ -209,7 +211,7 @@ def triggers(p, pb, facts, analysis):
             out.append((d, f"sujet repris par {m['qui']}", m["url"]))
     e = projects.extra(p)
     for key, label in (("tvl_7j", "TVL"), ("volume_7j_var", "volume"), ("frais_7j_var", "frais")):
-        if (e.get(key) or 0) >= 25:
+        if (e.get(key) or 0) >= 25 and (e.get("tvl") or 0) >= config.cfg()["criteres"]["C_tvl_min"]:
             out.append((db.now(), f"hausse de l'usage : {label} +{e[key]:.0f} % sur 7 jours", f"https://defillama.com/protocol/{p['slug']}"))
     for f in facts:
         d = db.parse_date(f.get("ajoute"))
@@ -222,8 +224,23 @@ def triggers(p, pb, facts, analysis):
     for d_ in db.q("SELECT d.url, d.publie, d.titre, s.groupe FROM docs d JOIN sources s ON s.name=d.source WHERE d.publie>=? "
                    "AND d.titre LIKE ? AND (d.titre LIKE '%launch%' OR d.titre LIKE '%mainnet%' OR d.titre LIKE '%live%' OR d.titre LIKE '%raises%') LIMIT 3",
                    db.iso(since), f"%{name}%"):
+        if not text.mentions_word(name, d_["titre"]):
+            continue
         out.append((db.parse_date(d_["publie"]), f"actualité : {d_['titre']}", d_["url"]))
     return sorted(out, key=lambda x: x[0])
+
+
+def backing_criterion(who, claimed, site):
+    """D = OUI seulement si le fonds l'écrit lui-même ; une base ou le projet = PARTIEL."""
+    if who["confirmes"]:
+        others = [n for n in who["annonces"] if n not in who["confirmes"]]
+        return crit("OUI", ", ".join(sorted(who["confirmes"])) + " (page portefeuille du fonds)"
+                    + (f" ; aussi annoncés : {', '.join(others[:6])}" if others else ""), next(iter(who["confirmes"].values())))
+    names = list(dict.fromkeys(who["annonces"] + list(who["site"]) + list(claimed)))
+    if names:
+        link = who["levees"][0]["url"] if who["levees"] else next(iter(who["site"].values()), site)
+        return crit("PARTIEL", "annoncé, pas encore confirmé par le fonds lui-même : " + ", ".join(names[:8]), link)
+    return crit("INCONNU", "aucune source publique consultée ne nomme d'investisseur")
 
 
 def build(slug, pid, match_info=None, lot="neuf", existing=None):
@@ -269,7 +286,8 @@ def build(slug, pid, match_info=None, lot="neuf", existing=None):
     # --- Analyse par le modèle : uniquement sur les pages lues et les faits relevés ---
     ments = [m for m in st["mentions"] if m["citation_ok"]]
     best = ments[0] if ments else None
-    corpus = "\n\n".join(f"PAGE {u}\n{t[:3500]}" for u, t in list(pages.items())[:6])
+    corpus = text.relevant(pages, json.loads(pb["mots"] or "[]") + pb["texte_en"].split())
+    who = backers.profile(p, pages)
     fact_list = "\n".join(f"id={f['id']} [{f['piste']}] {f['fait']} ({f['lien']})" for f in facts) or "aucun"
     a = llm.ask(f"{ANALYSE}\n\nPROBLÈME : {llm.data_block(pb['texte_en'])}\nPROJET : {llm.data_block(p['nom'] + ' — ' + p['description'])}\n"
                 f"FAITS RELEVÉS :\n{llm.data_block(fact_list)}\nPAGES :\n{llm.data_block(corpus)}", lot)
@@ -277,6 +295,7 @@ def build(slug, pid, match_info=None, lot="neuf", existing=None):
         return None
     for key in ("lien_token", "unlock", "catalyseur"):
         a[key] = quoted(a.get(key), pages)
+    team = [t for t in (quoted(x, pages) for x in (a.get("equipe") or [])[:8]) if t]
     phrase = a.get("phrase_projet") or ""
     phrase_url = next((u for u, t in pages.items() if text.quote_in(phrase, t)), None)
     if not phrase_url and text.quote_in(phrase, p["description"]):
@@ -322,17 +341,9 @@ def build(slug, pid, match_info=None, lot="neuf", existing=None):
     live = a.get("en_service", "INCONNU")
     cr["C"] = crit("OUI" if big and live in ("OUI", "PARTIEL", "INCONNU") else "PARTIEL" if usage or live == "OUI" else "NON" if live == "NON" else "INCONNU",
                    usage or "aucun usage mesurable", f"https://defillama.com/protocol/{slug}")
-    inv = [f for f in facts if f.get("investisseur")]
-    solid = [f for f in inv if f.get("par_domaine")]
-    if solid:
-        cr["D"] = crit("OUI", ", ".join(sorted({f["investisseur"] for f in solid})) + " (page portefeuille du fonds)", solid[0]["lien"])
-    elif inv or a.get("investisseurs_annonces"):
-        cr["D"] = crit("PARTIEL", "annoncé mais non confirmé par une source primaire : "
-                       + ", ".join([f["investisseur"] for f in inv] + list(a.get("investisseurs_annonces", []))[:4]),
-                       inv[0]["lien"] if inv else p["url"])
-    else:
-        cr["D"] = crit("INCONNU", "aucun investisseur confirmé")
-    backing = footprints.fund_articles(p) if cr["D"]["v"] != "OUI" else None
+    solid = who["confirmes"]
+    cr["D"] = backing_criterion(who, a.get("investisseurs_annonces") or [], p["url"])
+    backing = footprints.fund_articles(p) if cr["D"]["v"] != "OUI" else None  # article écrit par le fonds
     if backing:
         cr["D"] = crit("OUI", f"{backing['fonds']} écrit avoir investi (article du fonds)", backing["url"])
 
@@ -434,7 +445,7 @@ def build(slug, pid, match_info=None, lot="neuf", existing=None):
     if hopeless:
         devil = {"argument_principal": "non sollicité : dossier déjà sous le seuil de surveillance"}
     else:
-        devil = llm.ask(f"{DEVIL}\n\n{llm.data_block(summary[:9000])}", lot) or {"argument_principal": "avis indisponible"}
+        devil = llm.ask(f"{DEVIL}\n\n{llm.data_block(summary[:40000])}", lot) or {"argument_principal": "avis indisponible"}
 
     decl = [{"date": d.date().isoformat(), "quoi": w_, "lien": l} for d, w_, l in trig[-4:]]
     color, why = scoring.decide(cr, token_link, win["statut"], safety["eliminatoires"], safety["non_verifies"], decl)
@@ -445,7 +456,7 @@ def build(slug, pid, match_info=None, lot="neuf", existing=None):
                 faits=facts, pistes_vides=empty, diable=devil, securite=safety, lien_token=token_link, unlock=unlock,
                 catalyseur=cat, declencheurs=decl, solution=a.get("solution"), en_service_depuis=a.get("en_service_depuis"),
                 reference=metrics, note_date=(best["publie"] or "")[:10] if best else None,
-                investisseurs=cr["D"], independantes=st["independantes"])
+                investisseurs=cr["D"], derriere=who, equipe=team, independantes=st["independantes"])
     return save(data, pid)
 
 

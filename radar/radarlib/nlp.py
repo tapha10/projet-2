@@ -89,8 +89,8 @@ def score_passages(passages):
 
 def queue_passages(doc_id, t, lot):
     c = config.cfg()["tri"]
-    ps = split_passages(t)[:60]
+    ps = split_passages(t)
     scored = sorted(zip(score_passages(ps), ps), key=lambda x: -x[0])
-    for s, p in scored[:c["passages_max_par_document"]]:
+    for s, p in scored[:min(10, c["passages_max_par_document"] + len(t) // 12000)]:  # long document = plus de passages
         if s >= c["score_min_passage"]:
             db.run("INSERT INTO passages(doc_id,texte,score,lot,cree) VALUES(?,?,?,?,?)", doc_id, p, s, lot, db.iso())

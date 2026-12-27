@@ -86,7 +86,7 @@ def set_extra(slug, **kw):
     db.run("UPDATE projets SET extra=? WHERE slug=?", json.dumps(e), slug)
 
 
-def site_pages(p, max_pages=8):
+def site_pages(p, max_pages=12):
     """Accueil, docs, tokenomics, conditions : {url: texte}, plus tous les liens vus. Cache 1 jour."""
     url = p["url"]
     pages, all_links, raw = {}, set(), ""
@@ -96,7 +96,7 @@ def site_pages(p, max_pages=8):
     brand = dom.split(".")[0]
     # un domaine frère (marque.foundation, docs.marque.org) lié depuis le site officiel reste officiel
     official = lambda x: text.domain(x) == dom or (len(brand) >= 5 and text.domain(x).split(".")[0] == brand)
-    want = re.compile(r"docs|doc\.|gitbook|token|about|terms|legal|privacy|invest|backer|blog|announc|whitepaper|litepaper|contract|address", re.I)
+    want = re.compile(r"docs|doc\.|gitbook|token|about|team|company|terms|legal|privacy|invest|backer|blog|announc|whitepaper|litepaper|contract|address", re.I)
     queue, seen = [url], set()
     while queue and len(pages) < max_pages:
         u = queue.pop(0)
@@ -110,11 +110,11 @@ def site_pages(p, max_pages=8):
         if s >= 400:
             continue
         if "pdf" in ctype:
-            pages[u] = text.pdf_text(body)[:30000]
+            pages[u] = text.pdf_text(body)[:200000]
             continue
         html = body.decode("utf-8", "replace")
         raw += html[:400_000]
-        pages[u] = text.html_text(html)[1][:30000]
+        pages[u] = text.html_text(html)[1][:200000]
         found = text.links(html, u)
         all_links.update(found)
         nxt = [x for x in found if want.search(x) and (official(x) or "gitbook" in x) and x not in seen]

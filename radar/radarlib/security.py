@@ -144,8 +144,9 @@ def official_contract_deep(plats, site, seen=(), links=()):
 def coordinated_pump(symbol, name):
     """Plusieurs comptes avec le même texte en 48 h."""
     since = db.iso(db.now() - timedelta(hours=48))
-    rows = db.q("SELECT auteur, simhash FROM docs WHERE vu>=? AND simhash IS NOT NULL AND (texte LIKE ? OR texte LIKE ?)",
-                since, f"%${symbol}%", f"%{name}%")
+    rows = [r for r in db.q("SELECT auteur, simhash, texte FROM docs WHERE vu>=? AND simhash IS NOT NULL AND (texte LIKE ? OR texte LIKE ?)",
+                            since, f"%${symbol}%", f"%{name}%")
+            if f"${symbol}" in r["texte"] or text.mentions_word(name, r["texte"])]
     n = config.cfg()["eliminatoires"]["messages_identiques_min_auteurs"]
     for a in rows:
         authors = {b["auteur"] for b in rows if b["auteur"] and text.hamming(a["simhash"], b["simhash"]) <= 3}

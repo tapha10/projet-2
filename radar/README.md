@@ -96,6 +96,18 @@ Greenhouse / Lever / Ashby.
 | Seconde recherche | pistes en erreur, documentation complète, article d'un fonds disant avoir investi | pas de recherche web générale |
 | Grayscale, IMF, VanEck, Binance Research | NBER, NEP-PAY, discours Fed, CFTC, ESMA, Chainalysis, Coin Metrics, Artemis, Decentralised.co | ce ne sont pas les mêmes auteurs |
 
+## Qui est derrière
+
+`radar derriere <token>` (aucun appel au modèle). Chaque nom porte son niveau de preuve :
+
+- **PROUVÉ** : le fonds liste lui-même le projet (21 pages portefeuille).
+- **ANNONCÉ** : levées publiques DefiLlama, ou fonds cités sur le site du projet.
+- **DÉCLARÉ** : société nommée dans les conditions d'utilisation, dépôt SEC Form D.
+
+Seul PROUVÉ valide le critère D. Limites : YZi Labs et Coinbase Ventures n'ont pas de page lisible ; un projet sans levée publique ni société déclarée peut rester anonyme ; les noms de dirigeants SEC exigent `SEC_CONTACT_EMAIL`.
+
+`radar recalcul` remet à jour investisseurs, prix, contrat et notes sans appel au modèle.
+
 ## Sans équivalent gratuit
 
 - Gros déposants d'un protocole : non suivis.
@@ -103,7 +115,7 @@ Greenhouse / Lever / Ashby.
 - « Peu relevé » : dépend de GDELT. S'il ne répond pas, l'empreinte reste « partielle » et aucune alerte ne part.
 - Recherche dans Google Play : interdite aux robots.
 - Documents SEC : il faut `SEC_CONTACT_EMAIL` dans `.env` (gratuit).
-- Page portefeuille YZi Labs : illisible sans navigateur.
+- Pages portefeuille YZi Labs et Coinbase Ventures : illisibles sans navigateur.
 
 ## Tests
 

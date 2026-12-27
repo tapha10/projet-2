@@ -61,7 +61,7 @@ def links(html, base, pattern=None):
     return out
 
 
-def pdf_text(data, max_pages=40):
+def pdf_text(data, max_pages=200):
     from pypdf import PdfReader
     try:
         r = PdfReader(io.BytesIO(data))
@@ -106,6 +106,40 @@ def quote_in(quote, page):
     """La citation figure-t-elle vraiment dans la page ? (à la ponctuation près)"""
     a, b = norm(quote), norm(page)
     return bool(a) and len(a) >= 15 and a in b
+
+
+KEY = re.compile(r"invest|backed|backer|raised|funding|round|team|founder|co-founder|CEO|token|unlock|vesting|fee|revenue|"
+                 r"buyback|burn|staking|launch|mainnet|roadmap|contract|address|foundation|limited|ltd", re.I)
+
+
+def relevant(pages, extra_words=(), budget=45000):
+    """Lit TOUTES les pages en entier et garde les blocs utiles (pas seulement le début)."""
+    words = [w for w in extra_words if len(w) > 4]
+    blocks = []
+    for i, (url, t) in enumerate(pages.items()):
+        for j in range(0, len(t), 800):
+            b = t[j:j + 800]
+            low = b.lower()
+            score = len(KEY.findall(b)) + 3 * sum(w.lower() in low for w in words) + (20 if j == 0 else 0)
+            if score:
+                blocks.append((score, i, j, url, b))
+    chosen, size = [], 0
+    for blk in sorted(blocks, key=lambda x: -x[0]):
+        if size + len(blk[4]) <= budget:
+            chosen.append(blk)
+            size += len(blk[4])
+    out, current = [], None
+    for _, i, j, url, b in sorted(chosen, key=lambda x: (x[1], x[2])):
+        if url != current:
+            out.append(f"\nPAGE {url}\n")
+            current = url
+        out.append(b)
+    return "".join(out)
+
+
+def mentions_word(name, s):
+    """Mot entier : « Aster » ne doit pas compter « master »."""
+    return re.search(rf"(?<![\w-]){re.escape(name)}(?![\w-])", s, re.I) is not None
 
 
 def safe_json(s):

@@ -21,7 +21,7 @@ API_HOSTS = {"api.llama.fi", "coins.llama.fi", "api.coingecko.com", "api.dexscre
              "api.kucoin.com", "www.okx.com", "api.hyperliquid.xyz", "api.gdeltproject.org",
              "boards-api.greenhouse.io", "base-rpc.publicnode.com", "arbitrum-one-rpc.publicnode.com",
              "optimism-rpc.publicnode.com", "bsc-rpc.publicnode.com", "polygon-bor-rpc.publicnode.com", "fapi.asterdex.com", "api.lever.co", "api.ashbyhq.com", "ethereum-rpc.publicnode.com"}
-MAX_BYTES = 12_000_000
+MAX_BYTES = 40_000_000
 
 
 class Refused(Exception):

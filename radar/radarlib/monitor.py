@@ -3,7 +3,7 @@ import json
 import re
 from datetime import timedelta
 
-from . import alerts, config, db, dossier, extract, llm, market, projects, scoring
+from . import alerts, config, db, dossier, extract, llm, market, projects, scoring, text
 
 BROKEN = re.compile(r"\b(hack(ed)?|exploit(ed)?|drain(ed)?|rug ?pull|shut(ting)? down|winding down|delist(ed|ing)?|denies (any )?partnership|insider(s)? (sold|selling))\b", re.I)
 
@@ -46,7 +46,7 @@ def exits():
         since = pos["depuis"]
         name = d["nom"]
         for doc in db.q("SELECT url,titre FROM docs WHERE vu>=? AND titre LIKE ? ORDER BY id DESC LIMIT 20", since, f"%{name}%"):
-            if BROKEN.search(doc["titre"]):
+            if BROKEN.search(doc["titre"]) and text.mentions_word(name, doc["titre"]):
                 signal("these", f"thèse possiblement cassée : « {doc['titre']} » {doc['url']}. Vérifiez et sortez si confirmé.")
         cat = db.parse_date(pos.get("catalyseur"))
         if cat and db.now() < cat and price >= pos["entree"] * (1 + c["hausse_avant_annonce"]):

@@ -171,6 +171,9 @@ def github(p, ctx):
             c = hits[0]
             out.append(fact("GitHub commits", f"Commit « {c['commit']['message'].splitlines()[0][:120]} » ({c['commit']['author']['date'][:10]})", c["html_url"]))
         contrib = http.try_json(f"https://api.github.com/repos/{org}/{r['name']}/contributors?per_page=8", ttl=86400) or []
+        if contrib:
+            out.append(fact("GitHub équipe technique", f"Principaux contributeurs de {r['name']} : " + ", ".join(u["login"] for u in contrib[:5]),
+                            f"https://github.com/{org}/{r['name']}/graphs/contributors"))
         for u in contrib[:4]:
             member = http.try_json(f"https://api.github.com/users/{u['login']}/orgs", ttl=86400 * 7) or []
             shared = [m["login"] for m in member if m["login"].lower() in KNOWN_ORGS]
@@ -194,7 +197,7 @@ def portfolio_snapshot(force=False):
             alts = re.findall(r'(?:alt|aria-label|title)="([^"]{2,60})"', html)
             items = sorted(set(text.norm(x) for x in t.split("\n") + alts if 1 < len(x) < 60))
             doms = sorted(set(text.domain(x) for x in text.links(html, url)) - {text.domain(url), ""})
-            if len(items) + len(doms) < 5:
+            if len(doms) < 10 and len(items) < 40:
                 raise IOError("page rendue en JavaScript : contenu illisible")
         except Exception as e:
             errors[fund] = str(e)[:150]

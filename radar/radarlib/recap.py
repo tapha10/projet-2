@@ -35,7 +35,7 @@ def cited(since):
         pats.append((by_name, by_sym, p))
     found = {}
     for d in docs:
-        t = d["titre"] + "\n" + d["texte"][:6000]
+        t = d["titre"] + "\n" + d["texte"]
         for by_name, by_sym, p in pats:
             if (by_name and by_name.search(t)) or (by_sym and by_sym.search(t)):
                 f = found.setdefault(p["gecko_id"], {"p": p, "n": 0, "url": d["url"]})
