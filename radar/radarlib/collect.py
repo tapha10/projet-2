@@ -288,6 +288,47 @@ def farcaster(src, spec, cursor=None):
     return (n, nxt) if cursor is not None else n
 
 
+def podcast(src, spec, start=0, limit=2):
+    """Épisodes qui publient leur transcription (balise podcast:transcript), sans rien transcrire ni payer."""
+    s, _, body = http.fetch(spec["url"], ttl=6 * 3600)
+    if s >= 400:
+        raise IOError(f"HTTP {s}")
+    items = re.findall(r"<item[ >].*?</item>", body.decode("utf-8", "replace"), re.S)
+    rank = {"text/plain": 0, "text/vtt": 1, "application/srt": 2, "application/x-subrip": 2, "text/html": 3}
+    n, pos, tried = 0, start, 0
+    while pos < len(items) and tried < limit:
+        it = items[pos]
+        pos += 1
+        tags = [(dict(re.findall(r'(\w+)="([^"]*)"', t))) for t in re.findall(r"<podcast:transcript\b([^>]*)>", it)]
+        tags = sorted((t for t in tags if t.get("url")), key=lambda t: rank.get(t.get("type"), 9))
+        if not tags:
+            continue
+        url = tags[0]["url"].replace("&amp;", "&")
+        if known(url):
+            continue
+        tried += 1
+        try:
+            st, ctype, raw = http.fetch(url)
+        except http.Refused:
+            continue
+        if st >= 400:
+            continue
+        txt = raw.decode("utf-8", "replace")
+        if "html" in ctype or tags[0].get("type") == "text/html":
+            txt = text.html_text(txt)[1]
+        txt = re.sub(r"(?m)^(WEBVTT.*|\d+|[\d:.,]+\s*-->.*)$", "", txt)  # horodatages
+        txt = re.sub(r"<[^>]+>", " ", txt)
+        title = re.search(r"<title>(?:<!\[CDATA\[)?(.*?)(?:\]\]>)?</title>", it, re.S)
+        pub = re.search(r"<pubDate>(.*?)</pubDate>", it)
+        d = db.parse_date(pub.group(1).strip()) if pub else None
+        n += bool(add_doc(src, url, title.group(1) if title else "Épisode", txt, d.isoformat() if d else None))
+    return (n, pos, len(items))
+
+
+def podcast_neuf(src, spec):
+    return podcast(src, spec)[0]
+
+
 def okx(src, spec):
     d = http.get_json("https://www.okx.com/api/v5/support/announcements?annType=announcements-new-listings")
     n = 0
@@ -307,7 +348,7 @@ def kucoin(src, spec):
 
 
 CONNECTORS = {"rss": rss, "sitemap": sitemap, "html": html_listing, "snapshot": snapshot, "hn": hn, "edgar": edgar,
-              "github": github, "telegram": telegram, "farcaster": farcaster, "okx": okx, "kucoin": kucoin}
+              "github": github, "podcast": podcast_neuf, "telegram": telegram, "farcaster": farcaster, "okx": okx, "kucoin": kucoin}
 
 
 def fetch_source(row):
@@ -468,6 +509,9 @@ def archive_step(row, batch=6):
         cur = nxt or start
         if nxt and t != "telegram":
             oldest = time.strftime("%Y-%m-%d", time.gmtime(nxt))
+    elif t == "podcast":
+        n, pos, total = podcast(name, spec, start=cur or 0, limit=batch)
+        cur, done = pos, pos >= total
     elif t == "farcaster":
         n, nxt = farcaster(name, spec, cursor=cur or "")
         cur, done = nxt, not nxt

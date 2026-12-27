@@ -42,6 +42,21 @@ sources:
 - {name: sec-presse, type: rss, url: "https://www.sec.gov/news/pressreleases.rss", groupe: institution, poids: 4}
 - {name: sec-edgar, type: edgar, requetes: ['"tokenized"', '"on-chain settlement"', '"stablecoin" "decentralized exchange"'], groupe: institution, poids: 4,
    archive: {type: edgar}}
+- {name: nber, type: rss, url: "https://www.nber.org/rss/new.xml", groupe: institution, poids: 3}
+- {name: nep-paiements, type: rss, url: "http://nep.repec.org/rss/nep-pay.rss.xml", groupe: institution, poids: 3}
+- {name: fed-discours, type: rss, url: "https://www.federalreserve.gov/feeds/speeches.xml", groupe: institution, poids: 4}
+- {name: cftc, type: rss, url: "https://www.cftc.gov/RSS/RSSGP/rssgp.xml", groupe: institution, poids: 4}
+- {name: esma, type: rss, url: "https://www.esma.europa.eu/rss.xml", groupe: institution, poids: 4}
+- {name: chainalysis, type: rss, url: "https://www.chainalysis.com/blog/feed/", groupe: recherche, poids: 3}
+- {name: coinmetrics, type: rss, url: "https://coinmetrics.substack.com/feed", groupe: recherche, poids: 3,
+   archive: {type: sitemap, url: "https://coinmetrics.substack.com/sitemap.xml", include: "/p/"}}
+- {name: artemis, type: rss, url: "https://research.artemisanalytics.com/feed", groupe: recherche, poids: 3,
+   archive: {type: sitemap, url: "https://research.artemisanalytics.com/sitemap.xml", include: "/p/"}}
+- {name: decentralised, type: rss, url: "https://www.decentralised.co/feed", groupe: recherche, poids: 3,
+   archive: {type: sitemap, url: "https://www.decentralised.co/sitemap.xml", include: "/p/"}}
+# --- Transcriptions de podcasts ---
+- {name: podcast-bankless, type: podcast, url: "https://bankless.libsyn.com/rss", groupe: media, poids: 3, archive: {type: podcast}}
+- {name: podcast-oddlots, type: podcast, url: "https://www.omnycontent.com/d/playlist/e73c998e-6e60-432f-8610-ae210140c5b1/8a94442e-5a74-4fa2-8b8d-ae27003a8d6b/982f5071-765c-403d-969d-ae27003a8d83/podcast.rss", groupe: media, poids: 3, archive: {type: podcast}}
 # --- Gouvernance ---
 - {name: gov-arbitrum, type: rss, url: "https://forum.arbitrum.foundation/latest.rss", groupe: gouvernance, poids: 2,
    archive: {type: discourse, url: "https://forum.arbitrum.foundation"}}

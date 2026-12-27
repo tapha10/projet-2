@@ -19,7 +19,8 @@ API_HOSTS = {"api.llama.fi", "coins.llama.fi", "api.coingecko.com", "api.dexscre
              "hub.snapshot.org", "api.github.com", "hn.algolia.com", "efts.sec.gov", "api.certspotter.com",
              "rdap.org", "itunes.apple.com", "api.telegram.org", "api.farcaster.xyz", "archive.org",
              "api.kucoin.com", "www.okx.com", "api.hyperliquid.xyz", "api.gdeltproject.org",
-             "boards-api.greenhouse.io", "api.lever.co", "api.ashbyhq.com", "ethereum-rpc.publicnode.com"}
+             "boards-api.greenhouse.io", "base-rpc.publicnode.com", "arbitrum-one-rpc.publicnode.com",
+             "optimism-rpc.publicnode.com", "bsc-rpc.publicnode.com", "polygon-bor-rpc.publicnode.com", "fapi.asterdex.com", "api.lever.co", "api.ashbyhq.com", "ethereum-rpc.publicnode.com"}
 MAX_BYTES = 12_000_000
 
 

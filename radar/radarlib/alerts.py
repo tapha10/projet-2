@@ -92,10 +92,16 @@ def format_alert(d):
     c = d.get("catalyseur")
     lines.append(f"CATALYSEUR : {c['quoi']}, {c['date'] or 'pas de date connue'}, {c['url']}" if c and c.get("quoi") else "CATALYSEUR : pas de date connue")
     if d.get("token") and w.get("t1"):
-        lines.append(f"SORTIE : allège à {market.fp(w['t1'])} | invalidé sous {market.fp(w['s'])} | au plus tard le "
+        lines.append(f"SORTIE : allège à {market.fp(w['t1'])}" + (f", reste à T2 {market.fp(w['t2'])}" if w.get("t2") else ", reste en stop suiveur")
+                     + f" | invalidé sous {market.fp(w['s'])} | au plus tard le "
                      + day(db.iso(time_exit((c or {}).get("date"), w["date_limite"]))))
     u = d.get("unlock")
-    lines.append(f"UNLOCK : {u['date']} ({u.get('pct') or '?'} %) {u['url']}" if u and u.get("date") else "UNLOCK : unlock inconnu")
+    if u and u.get("date"):
+        kind = " [ESTIMÉ d'après l'évolution de l'offre]" if u.get("estime") else ""
+        lines.append(f"UNLOCK : {u['date']} ({u.get('pct') or '?'} %){kind} {u['url']}")
+    else:
+        d30 = f" (offre en circulation {u['dilution_30j']:+.1f} % sur 30 j)" if u and u.get("dilution_30j") is not None else ""
+        lines.append("UNLOCK : unlock inconnu" + d30)
     lines.append(f"CONTRE : {d['diable'].get('argument_principal')}")
     ct = d.get("securite", {}).get("contrat")
     lines.append(f"CONTRAT : {ct['adresse']} ({ct['chaine']}), {ct['lien']}" if ct else "CONTRAT : non confirmé par le site officiel")
@@ -133,7 +139,7 @@ def on_dossier(did, d, prev, already_alerted):
     open_colors = ("🟢", "🟠")
     if not already_alerted:
         if d["couleur"] in open_colors and immediate(format_alert(d), "ouverture", did):
-            d["position"] = {"entree": d["prix"]["prix"], "s": d["fenetre"]["s"], "t1": d["fenetre"]["t1"], "plus_haut": d["prix"]["prix"],
+            d["position"] = {"entree": d["prix"]["prix"], "s": d["fenetre"]["s"], "t1": d["fenetre"]["t1"], "t2": d["fenetre"].get("t2"), "plus_haut": d["prix"]["prix"],
                              "mentions0": d["reference"].get("mentions", 0), "volume0": d["reference"].get("volume"),
                              "catalyseur": (d.get("catalyseur") or {}).get("date"), "date_limite": d["fenetre"]["date_limite"], "signales": [], "depuis": db.iso()}
             db.run("UPDATE dossiers SET alerte_le=?, donnees=? WHERE id=?", db.iso(), json.dumps(d, default=str), did)

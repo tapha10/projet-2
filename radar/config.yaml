@@ -74,6 +74,7 @@ sortie:
   stop_suiveur_atr: 3.0
   alerte_unlock_jours: 35
   multiplicateur_foule: 5
+  funding_8h_tres_positif: 0.0005   # 0,05 % par 8 h
 
 alertes:
   immediates_max_par_jour: 3

@@ -257,6 +257,38 @@ def onchain(p, ctx):
     return out
 
 
+def multisig(p, ctx):
+    from . import security
+    sec, cid = ctx.get("goplus") or {}, ctx.get("chaine_id")
+    if str(cid) not in security.RPCS:
+        return []
+    cands = [sec.get("owner_address"), sec.get("creator_address")]
+    cands += [h.get("address") for h in sec.get("holders", []) if int(h.get("is_contract") or 0)][:4]
+    out = []
+    for addr in dict.fromkeys(a for a in cands if a):
+        info = security.safe_info(addr, cid)
+        if info:
+            cmd = f"""curl -s -X POST -H 'Content-Type: application/json' {security.RPCS[str(cid)]} -d '{{"jsonrpc":"2.0","id":1,"method":"eth_call","params":[{{"to":"{addr}","data":"0xa0e67e2b"}},"latest"]}}'"""
+            out.append(fact("Multisig", f"Multisig {addr} : {info['seuil']} signatures sur {len(info['signataires'])} "
+                            f"({', '.join(s[:10] for s in info['signataires'][:5])}…)",
+                            f"https://api.gopluslabs.io/api/v1/token_security/{cid}?contract_addresses={ctx.get('adresse')}", commande=cmd))
+    return out[:2]
+
+
+def treasury(p, ctx):
+    for slug in (p["slug"], (projects.extra(p).get("parent") or "").replace("parent#", "")):
+        url = f"https://api.llama.fi/treasury/{slug}"
+        d = http.try_json(url, ttl=86400) if slug else None
+        if d:
+            break
+    tv = (d or {}).get("currentChainTvls") or {}
+    total = sum(v for k, v in tv.items() if "-" not in k and k != "OwnTokens")
+    if not total and not tv.get("OwnTokens"):
+        return []
+    from .market import money
+    return [fact("Trésorerie", f"Trésorerie suivie on-chain : {money(total)} hors token propre, {money(tv.get('OwnTokens') or 0)} en token propre", url)]
+
+
 def jobs(p, ctx):
     slug = _domain(p).split(".")[0]
     urls = [("https://boards-api.greenhouse.io/v1/boards/{}/jobs", lambda d: d["jobs"], "title", "absolute_url"),
@@ -285,7 +317,7 @@ def rdap(p, ctx):
 
 
 PISTES = {"App Store": appstore, "Google Play": googleplay, "Entité légale et archives": legal, "API de trading / funding": trading_api,
-          "Sous-domaines": subdomains, "GitHub": github, "On-chain": onchain, "Offres d'emploi": jobs, "RDAP": rdap,
+          "Sous-domaines": subdomains, "GitHub": github, "On-chain": onchain, "Multisig": multisig, "Trésorerie": treasury, "Offres d'emploi": jobs, "RDAP": rdap,
           "Portefeuilles de fonds": lambda p, ctx: investors(p)}
 
 
@@ -305,6 +337,23 @@ def investigate(p, ctx):
     for i, f in enumerate(facts):
         f["id"] = i
     return facts, empty
+
+
+BACKING = r"(we (are )?(invest|led|back)|our investment|we.ve invested|proud to (back|lead|invest)|co-led|led the (round|seed|series))"
+
+
+def fund_articles(p):
+    """Seconde recherche « soutien » : un fonds qui écrit lui-même avoir investi est une source primaire."""
+    name = _name(p)
+    if len(name) < 4:
+        return None
+    for r in db.q("SELECT d.url, d.titre, d.texte, d.source FROM docs d JOIN sources s ON s.name=d.source "
+                  "WHERE s.groupe='fonds' AND d.texte LIKE ? ORDER BY d.publie DESC LIMIT 30", f"%{name}%"):
+        for m in re.finditer(rf"(?<![\w-]){re.escape(name)}(?![\w-])", r["texte"]):
+            zone = r["texte"][max(0, m.start() - 200): m.end() + 200]
+            if re.search(BACKING, zone, re.I):
+                return {"fonds": r["source"], "url": r["url"], "extrait": zone}
+    return None
 
 
 def little_reported(p, terms):

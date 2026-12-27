@@ -248,6 +248,23 @@ def build(slug, pid, match_info=None, lot="neuf", existing=None):
     ctx = {"pages": pages, "links": links, "goplus": sec_data, "chaine_id": cid, "adresse": addr}
     footprints.portfolio_snapshot()
     facts, empty = footprints.investigate(p, ctx)
+    # seconde recherche ciblée : pistes tombées en erreur et export texte complet de la documentation
+    failed = [n for n in footprints.PISTES if any(e.startswith(n + " : inaccessible") for e in empty)]
+    for piste in failed:
+        try:
+            res = footprints.PISTES[piste](p, ctx)
+        except Exception:
+            continue
+        facts += res
+        empty = [e for e in empty if not e.startswith(piste + " :")] + ([] if res else [f"{piste} : rien"])
+    if not any(f["piste"] == "Entité légale" for f in facts):
+        full = f"https://docs.{text.domain(p['url'] or '')}/llms-full.txt"
+        t = page_text(full)
+        ents = list(dict.fromkeys(e.strip() for e in footprints.ENTITY.findall(t)))[:4]
+        if ents:
+            facts.append(footprints.fact("Entité légale", f"La documentation complète nomme {', '.join(ents)}", full, entite=", ".join(ents)))
+    for i, f in enumerate(facts):
+        f["id"] = i
 
     # --- Analyse par le modèle : uniquement sur les pages lues et les faits relevés ---
     ments = [m for m in st["mentions"] if m["citation_ok"]]
@@ -315,6 +332,9 @@ def build(slug, pid, match_info=None, lot="neuf", existing=None):
                        inv[0]["lien"] if inv else p["url"])
     else:
         cr["D"] = crit("INCONNU", "aucun investisseur confirmé")
+    backing = footprints.fund_articles(p) if cr["D"]["v"] != "OUI" else None
+    if backing:
+        cr["D"] = crit("OUI", f"{backing['fonds']} écrit avoir investi (article du fonds)", backing["url"])
 
     hist = market.history(p["gecko_id"]) if token else []
     n_ment = mention_counts(p)
@@ -347,6 +367,8 @@ def build(slug, pid, match_info=None, lot="neuf", existing=None):
         claims.append(("A", f"{best['qui']} exprime ce problème : {pb['texte']}", around(t, best["citation"])))
     if cr["B"]["v"] in ("OUI", "PARTIEL") and phrase_url:
         claims.append(("B", f"Le projet propose une solution à ce problème : {pb['texte']}", around(page_text(phrase_url) or p["description"], phrase)))
+    if backing:
+        claims.append(("D", f"Le fonds qui publie ce texte déclare avoir lui-même investi dans {p['nom']}", backing["extrait"]))
     if cr["G"]["v"] in ("OUI", "PARTIEL"):
         g = (strong or maybe)[0]
         claims.append(("G", g["fait"], page_text(g["lien"])[:4000]))
@@ -374,6 +396,12 @@ def build(slug, pid, match_info=None, lot="neuf", existing=None):
     cat = a.get("catalyseur")
     cat_date = db.parse_date(cat.get("date")) if cat else None
     unlock = a.get("unlock")
+    if token and not (unlock and unlock.get("date")):
+        seen = market.supply_unlocks(p["gecko_id"])
+        if seen and seen["date"]:
+            unlock = {"date": seen["date"], "pct": seen["pct"], "url": seen["url"], "estime": True}
+        elif seen:
+            unlock = {"date": None, "pct": None, "url": seen["url"], "dilution_30j": round(seen["dilution_30j"], 1)}
     if token:
         q = market.quote(p["gecko_id"], ttl=0) or q  # prix relu en direct
         safety = security.check(p, q, pages, raw, unlock, links)
@@ -391,6 +419,9 @@ def build(slug, pid, match_info=None, lot="neuf", existing=None):
             win = market.window(q["prix"], p0, s, t1, t0, cat_date if cat_date and cat_date > db.now() else None,
                                 un if un and un > db.now() else None)
             win.update(s_raison=s_why, t1_raison=t1_why, atr=market.atr(hist))
+            second = market.target2(p, q, hist, t1)
+            if second:
+                win.update(t2=second[0], t2_raison=second[1])
         note = dates[0] if dates else None
         if note and archive_thesis:
             p_note = market.price_at(hist, note)

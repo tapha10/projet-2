@@ -6,7 +6,27 @@ from . import config, db, http, market, projects, text
 
 CHAINS = {"ethereum": "1", "binance-smart-chain": "56", "arbitrum-one": "42161", "base": "8453", "optimistic-ethereum": "10",
           "polygon-pos": "137", "avalanche": "43114", "linea": "59144", "scroll": "534352", "sonic": "146"}
-RPC = "https://ethereum-rpc.publicnode.com"
+RPCS = {"1": "https://ethereum-rpc.publicnode.com", "8453": "https://base-rpc.publicnode.com",
+        "42161": "https://arbitrum-one-rpc.publicnode.com", "10": "https://optimism-rpc.publicnode.com",
+        "56": "https://bsc-rpc.publicnode.com", "137": "https://polygon-bor-rpc.publicnode.com"}
+
+
+def rpc(cid, method, params):
+    if str(cid) not in RPCS:
+        return None
+    d = http.try_json(RPCS[str(cid)], method="POST", json_body={"jsonrpc": "2.0", "id": 1, "method": method, "params": params}, ttl=86400)
+    return (d or {}).get("result")
+
+
+def safe_info(addr, cid):
+    """Signataires et seuil d'un multisig Safe, lus sur un nœud public."""
+    owners = rpc(cid, "eth_call", [{"to": addr, "data": "0xa0e67e2b"}, "latest"])     # getOwners()
+    threshold = rpc(cid, "eth_call", [{"to": addr, "data": "0xe75235b8"}, "latest"])  # getThreshold()
+    if not owners or not threshold or len(owners) < 130:
+        return None
+    n = int(owners[66:130], 16)
+    signers = ["0x" + owners[130 + 64 * i + 24: 130 + 64 * (i + 1)] for i in range(min(n, 30))]
+    return {"signataires": signers, "seuil": int(threshold, 16)} if signers else None
 
 
 def goplus(plats):
@@ -31,10 +51,7 @@ def goplus(plats):
 def is_single_wallet(addr, cid):
     if not addr or re.fullmatch(r"0x0{40}|0x0{36}dead", addr, re.I):
         return False
-    if cid != "1":
-        return None
-    d = http.try_json(RPC, method="POST", json_body={"jsonrpc": "2.0", "id": 1, "method": "eth_getCode", "params": [addr, "latest"]}, ttl=86400)
-    code = (d or {}).get("result")
+    code = rpc(cid, "eth_getCode", [addr, "latest"])
     return None if code is None else code in ("0x", "0x0")
 
 

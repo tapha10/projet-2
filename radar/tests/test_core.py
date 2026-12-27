@@ -141,3 +141,14 @@ def test_sorties_journal_et_telegram(monkeypatch):
     monkeypatch.setenv("TELEGRAM_CHAT_ID", "42")
     monkeypatch.setattr(alerts.requests, "post", lambda url, data, timeout: sent.append(data) or Ok())
     assert alerts.send("bonjour", "test") and sent[0] == {"chat_id": "42", "text": "bonjour", "disable_web_page_preview": "true"}
+
+
+def test_unlocks_estimes_depuis_offre():
+    supply, s = [], 1_000_000.0
+    for day in range(20000, 20180):
+        if (day - 20000) % 30 == 15:
+            s *= 1.03
+        supply.append((day, s))
+    r = market.analyse_supply(supply)
+    assert r["date"] and r["pct"] == 3.0 and r["sauts"] >= 5
+    assert market.analyse_supply([(d, 100.0) for d in range(180)])["date"] is None

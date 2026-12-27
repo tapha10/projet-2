@@ -56,11 +56,18 @@ def exits():
             pos["s"] = max(pos["s"], pos["entree"])
         if "t1" in sig and price <= pos["plus_haut"] - c["stop_suiveur_atr"] * a:
             signal("suiveur", f"stop suiveur touché (plus haut {market.fp(pos['plus_haut'])} − {c['stop_suiveur_atr']:g} ATR) : sortez le reste.", True)
+        if pos.get("t2") and price >= pos["t2"]:
+            signal("t2", f"T2 {market.fp(pos['t2'])} atteint : sortez le reste.", True)
         if cat and timedelta(hours=24) <= db.now() - cat <= timedelta(hours=72):
             vol0 = pos.get("volume0") or 0
             week = [x for t, x in hist if t >= cat.timestamp()]
-            if q.get("volume") and vol0 and q["volume"] < vol0 and week and price <= week[0]:
-                signal("apres_annonce", "l'annonce est passée, volume en baisse et prix qui n'avance plus : sortez encore un tiers.")
+            stalled = bool(week and price <= week[0])
+            f = market.funding_8h(d["symbole"])
+            hot = bool(f and f[0] >= c["funding_8h_tres_positif"])
+            if stalled and (hot or (q.get("volume") and vol0 and q["volume"] < vol0)):
+                signal("apres_annonce", "l'annonce est passée, le prix n'avance plus et "
+                       + (f"le funding est très positif ({f[0]:.3%}/8 h, {f[1]})" if hot else "le volume baisse")
+                       + " : sortez encore un tiers.")
         if pos.get("date_limite") and db.now() > alerts.time_exit(pos.get("catalyseur"), pos["date_limite"]) and "t1" not in sig:
             signal("temps", "rien ne s'est passé à l'échéance prévue : sortie au temps.", True)
         un = db.parse_date((d.get("unlock") or {}).get("date"))

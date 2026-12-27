@@ -78,22 +78,32 @@ Greenhouse / Lever / Ashby.
 | X / Twitter | API payante | blogs, Farcaster, presse, `inbox/` |
 | Coinbase Institutional | page illisible sans navigateur | aucune |
 | The Defiant (flux) | interdit par robots.txt | autres médias |
-| Grayscale, IMF, IOSCO, Curve forum | refusent les lecteurs automatiques | aucune |
-| Binance Research, VanEck, Electric Capital, Wintermute | page vide, redirection, flux mort, robots d'IA exclus | aucune |
+| Grayscale, IMF, IOSCO, Curve forum | refusent les lecteurs automatiques | autres institutions et chercheurs (voir plus bas) |
+| Binance Research, VanEck, Electric Capital, Wintermute | page vide, redirection, flux mort, robots d'IA exclus | autres chercheurs (voir plus bas) |
 | Annonces Binance (API du site) | non documentée | canal Telegram officiel |
 | Documents SEC EDGAR | 403 sans contact | renseignez `SEC_CONTACT_EMAIL` dans `.env` (la recherche seule ne suffit pas) |
 
-## Ce que Radar ne fait pas encore
+## Équivalents gratuits utilisés
 
-- Unlocks : les contrats de vesting on-chain ne sont pas lus.
-- On-chain : pas de signataires de multisig, de wallets de trésorerie ni de gros déposants. Le financeur du
-  déployeur dépend de Blockscout, qui peut bloquer les robots.
-- Podcasts et conférences : seul le texte présent dans les flux est lu (pas de transcription).
-- Sorties : le funding très positif après une annonce n'est pas surveillé ; pas d'objectif T2 (stop suiveur).
-- « Pump organisé » : détecté seulement parmi les textes collectés (pas X).
-- Critère « peu relevé » : dépend de GDELT. S'il ne répond pas, l'empreinte reste « partielle » et aucune
-  alerte ne part.
-- Critères partiels : pas de seconde recherche immédiate ; le dossier est ré-enquêté au recontrôle quotidien.
+| Besoin | Équivalent | Limite |
+|---|---|---|
+| Calendrier d'unlocks / vesting | page tokenomics, puis offre en circulation reconstituée (CoinGecko) : marches mensuelles → date **estimée** | un premier unlock (cliff) jamais observé reste inconnu |
+| Multisigs | `getOwners` / `getThreshold` sur nœuds publics | seuls les Safe, sur les chaînes EVM courantes |
+| Trésoreries | API DefiLlama `treasury` | protocoles suivis seulement |
+| Podcasts | transcriptions publiées dans le flux (Bankless, Odd Lots) | les autres émissions n'en publient pas |
+| Funding après annonce | API publiques Aster, OKX, Hyperliquid | tokens cotés en perp sur ces trois places |
+| Objectif T2 | comparable supérieur, même décote | absent si rien ne le justifie |
+| Seconde recherche | pistes en erreur, documentation complète, article d'un fonds disant avoir investi | pas de recherche web générale |
+| Grayscale, IMF, VanEck, Binance Research | NBER, NEP-PAY, discours Fed, CFTC, ESMA, Chainalysis, Coin Metrics, Artemis, Decentralised.co | ce ne sont pas les mêmes auteurs |
+
+## Sans équivalent gratuit
+
+- Gros déposants d'un protocole : non suivis.
+- X / Twitter : seuls les relais (presse, Farcaster, blogs, `inbox/`) sont lus. « Pump organisé » n'y voit rien.
+- « Peu relevé » : dépend de GDELT. S'il ne répond pas, l'empreinte reste « partielle » et aucune alerte ne part.
+- Recherche dans Google Play : interdite aux robots.
+- Documents SEC : il faut `SEC_CONTACT_EMAIL` dans `.env` (gratuit).
+- Page portefeuille YZi Labs : illisible sans navigateur.
 
 ## Tests
 
