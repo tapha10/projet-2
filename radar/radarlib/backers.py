@@ -121,7 +121,7 @@ def show(prof, name):
                    + f" | menée par : {', '.join(r['menants']) or 'non précisé'} | autres : {', '.join(r['autres']) or '—'}\n           {r['source']}")
     extra = {k: v for k, v in prof["site"].items() if k not in prof["annonces"] and k not in prof["confirmes"]}
     if extra:
-        out.append("[ANNONCÉ] cités sur le site du projet : " + " ; ".join(f"{k} {v}" for k, v in extra.items()))
+        out.append("[À VÉRIFIER] noms cités sur le site près d'un mot d'investissement (parfois des clients ou partenaires) : " + " ; ".join(f"{k} {v}" for k, v in extra.items()))
     for k, v in prof["entites"].items():
         out.append(f"[DÉCLARÉ] société dans les conditions : {k} {v}")
     for f in prof["form_d"]:
