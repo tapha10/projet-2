@@ -1,0 +1,92 @@
+# Tous les seuils sont des points de départ NON VALIDÉS : modifiez-les ici.
+TAILLE_POSITION: 500          # dollars
+PROFONDEUR_ARCHIVES: 3        # années
+fuseau: Europe/Paris
+heure_recap: "10:30"
+
+boucles:
+  neuf_minutes: 15
+  archives_pause_secondes: 60
+  sources_heures: 24
+  analyse_pause_secondes: 90
+  blocage_minutes: 30         # redémarrage d'une boucle muette
+
+llm:
+  commande: claude
+  modele: sonnet
+  appels_max_par_jour: 60
+  part_neuf: 0.7              # le reste va aux archives
+  passages_par_lot: 10
+  delai_max_secondes: 600
+
+tri:
+  modele_local: minishlab/potion-base-8M
+  score_min_passage: 2.0
+  passages_max_par_document: 3
+  similarite_fusion_problemes: 0.80
+  similarite_min_projet: 0.38
+  candidats_max: 14
+
+points:
+  A: 15
+  B: 15
+  G: 15
+  C: 15
+  D: 15
+  E: 15
+  F: 10
+decision:
+  alerte: 75
+  surveiller: 50
+  poids_min_acteur: 3         # sur 5, pour le critère A
+
+fenetre:
+  R: 3
+  hausse_verte_max: 0.30
+  hausse_orange_max: 0.80
+  jours_apres_T0: 21
+  declencheur_jours: 21
+  heures_avant_catalyseur: 48
+  jours_avant_unlock: 30
+  decote_comparable: 0.50
+
+criteres:
+  C_tvl_min: 1000000
+  C_frais_30j_min: 30000
+  C_volume_30j_min: 5000000
+  E_mentions_30j_max: 8
+  E_volume_sur_capi_max: 0.20
+  E_hausse_depuis_creux_max: 0.60
+  F_indices_min: 3
+
+eliminatoires:
+  taxe_max: 0.05
+  impact_prix_max: 0.02
+  wallet_non_identifie_max: 0.20
+  top10_non_identifies_max: 0.50
+  unlock_max_pct: 2.0
+  unlock_horizon_jours: 30
+  messages_identiques_min_auteurs: 3
+
+sortie:
+  hausse_avant_annonce: 0.50
+  jours_apres_catalyseur: 14
+  stop_suiveur_atr: 3.0
+  alerte_unlock_jours: 35
+  multiplicateur_foule: 5
+
+alertes:
+  immediates_max_par_jour: 3
+
+reseau:
+  agent: "RadarVeille/1.0 (outil personnel de veille)"
+  delai_par_site_secondes: 2.0
+  delais_specifiques:         # limites des API gratuites
+    api.coingecko.com: 7.0
+    api.github.com: 8.0
+    api.gopluslabs.io: 3.0
+    api.gdeltproject.org: 6.0
+    api.certspotter.com: 12.0
+    efts.sec.gov: 1.0
+    www.sec.gov: 1.0
+    t.me: 3.0

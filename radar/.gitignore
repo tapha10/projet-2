@@ -1,0 +1,8 @@
+.env
+.venv/
+data/
+alertes/
+inbox/*
+!inbox/LISEZMOI.txt
+__pycache__/
+*.csv

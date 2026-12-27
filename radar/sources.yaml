@@ -1,0 +1,104 @@
+# type : rss | sitemap | html | snapshot | hn | edgar | github | telegram | farcaster | okx | kucoin
+# groupe : fonds | recherche | institution | gouvernance | fondateur | media | plaintes | annonces
+# poids : importance de l'acteur qui publie (0-5). archive : comment remonter le temps.
+sources:
+# --- Fonds et recherche ---
+- {name: pantera, type: rss, url: "https://panteracapital.com/blockchain-letter/feed/", groupe: fonds, poids: 4,
+   archive: {type: sitemap, url: "https://panteracapital.com/blockchain_letter-sitemap.xml"}}
+- {name: multicoin, type: rss, url: "https://multicoin.capital/rss.xml", groupe: fonds, poids: 4,
+   archive: {type: sitemap, url: "https://multicoin.capital/sitemap.xml/sitemap-0.xml", include: "/20[0-9]{2}/"}}
+- {name: paradigm, type: sitemap, url: "https://www.paradigm.xyz/sitemap.xml", include: "/(writing|research)/.+", groupe: fonds, poids: 4}
+- {name: a16zcrypto, type: rss, url: "https://a16zcrypto.substack.com/feed", groupe: fonds, poids: 4,
+   archive: {type: sitemap, url: "https://a16zcrypto.substack.com/sitemap.xml", include: "/p/"}}
+- {name: a16zcrypto-site, type: rss, url: "https://a16zcrypto.com/feed/", groupe: fonds, poids: 4}
+- {name: galaxy, type: sitemap, url: "https://www.galaxy.com/sitemap.xml", include: "/insights/(research|perspectives)/.+", groupe: recherche, poids: 4}
+- {name: bitwise, type: sitemap, url: "https://bitwiseinvestments.com/sitemap.xml", include: "/crypto-market-insights/.+", groupe: recherche, poids: 4}
+- {name: arthur-hayes, type: rss, url: "https://cryptohayes.substack.com/feed", groupe: fondateur, poids: 4,
+   archive: {type: sitemap, url: "https://cryptohayes.substack.com/sitemap.xml", include: "/p/"}}
+- {name: oaktree, type: html, url: "https://www.oaktreecapital.com/insights/memos", include: "/insights/memo/.+", groupe: fonds, poids: 4}
+- {name: bridgewater, type: html, url: "https://www.bridgewater.com/research-and-insights", include: "/research-and-insights/.+", groupe: fonds, poids: 4,
+   archive: {type: sitemap, url: "https://www.bridgewater.com/sitemap.xml", include: "/research-and-insights/.+"}}
+- {name: aqr, type: sitemap, url: "https://www.aqr.com/sitemap.xml", include: "/insights/(research|perspectives)/.+/.+", groupe: fonds, poids: 3}
+- {name: man-group, type: sitemap, url: "https://www.man.com/sitemap.xml", include: "man\\.com/insights/.+", groupe: fonds, poids: 3}
+- {name: variant, type: sitemap, url: "https://variant.fund/article-sitemap.xml", include: "variant\\.fund/.+/.+", groupe: fonds, poids: 3}
+- {name: 1kx, type: sitemap, url: "https://1kx.capital/server-sitemap.xml", include: "/writing/.+", groupe: fonds, poids: 3}
+- {name: placeholder, type: rss, url: "https://www.placeholder.vc/blog?format=rss", groupe: fonds, poids: 3}
+- {name: iosg, type: rss, url: "https://medium.com/feed/iosg-ventures", groupe: fonds, poids: 3}
+- {name: hashed, type: rss, url: "https://medium.com/feed/hashed-official", groupe: fonds, poids: 3}
+- {name: dragonfly, type: rss, url: "https://medium.com/feed/dragonfly-research", groupe: fonds, poids: 3}
+- {name: citrini, type: rss, url: "https://www.citriniresearch.com/feed", groupe: recherche, poids: 3,
+   archive: {type: sitemap, url: "https://www.citriniresearch.com/sitemap.xml", include: "/p/"}}
+- {name: ycombinator-rfs, type: html, url: "https://www.ycombinator.com/rfs", include: null, page_seule: true, groupe: fonds, poids: 4}
+# --- Institutions ---
+- {name: bis-fsi, type: rss, url: "https://www.bis.org/doclist/bis_fsi_publs.rss", groupe: institution, poids: 4}
+- {name: bis-research, type: rss, url: "https://www.bis.org/doclist/reshub_papers.rss", groupe: institution, poids: 4}
+- {name: fed-notes, type: rss, url: "https://www.federalreserve.gov/feeds/feds_notes.xml", groupe: institution, poids: 4}
+- {name: ny-fed, type: rss, url: "https://libertystreeteconomics.newyorkfed.org/feed/", groupe: institution, poids: 3,
+   archive: {type: paged, url: "https://libertystreeteconomics.newyorkfed.org/feed/?paged={page}"}}
+- {name: ecb, type: rss, url: "https://www.ecb.europa.eu/rss/press.html", groupe: institution, poids: 4}
+- {name: bank-of-england, type: rss, url: "https://www.bankofengland.co.uk/rss/publications", groupe: institution, poids: 4}
+- {name: fsb, type: rss, url: "https://www.fsb.org/feed/", groupe: institution, poids: 4,
+   archive: {type: paged, url: "https://www.fsb.org/feed/?paged={page}"}}
+- {name: sec-presse, type: rss, url: "https://www.sec.gov/news/pressreleases.rss", groupe: institution, poids: 4}
+- {name: sec-edgar, type: edgar, requetes: ['"tokenized"', '"on-chain settlement"', '"stablecoin" "decentralized exchange"'], groupe: institution, poids: 4,
+   archive: {type: edgar}}
+# --- Gouvernance ---
+- {name: gov-arbitrum, type: rss, url: "https://forum.arbitrum.foundation/latest.rss", groupe: gouvernance, poids: 2,
+   archive: {type: discourse, url: "https://forum.arbitrum.foundation"}}
+- {name: gov-uniswap, type: rss, url: "https://gov.uniswap.org/latest.rss", groupe: gouvernance, poids: 2,
+   archive: {type: discourse, url: "https://gov.uniswap.org"}}
+- {name: gov-aave, type: rss, url: "https://governance.aave.com/latest.rss", groupe: gouvernance, poids: 2,
+   archive: {type: discourse, url: "https://governance.aave.com"}}
+- {name: gov-lido, type: rss, url: "https://research.lido.fi/latest.rss", groupe: gouvernance, poids: 2,
+   archive: {type: discourse, url: "https://research.lido.fi"}}
+- {name: gov-optimism, type: rss, url: "https://gov.optimism.io/latest.rss", groupe: gouvernance, poids: 2,
+   archive: {type: discourse, url: "https://gov.optimism.io"}}
+- {name: gov-sky, type: rss, url: "https://forum.sky.money/latest.rss", groupe: gouvernance, poids: 2,
+   archive: {type: discourse, url: "https://forum.sky.money"}}
+- {name: gov-gmx, type: rss, url: "https://gov.gmx.io/latest.rss", groupe: gouvernance, poids: 2,
+   archive: {type: discourse, url: "https://gov.gmx.io"}}
+- {name: gov-morpho, type: rss, url: "https://forum.morpho.org/latest.rss", groupe: gouvernance, poids: 2,
+   archive: {type: discourse, url: "https://forum.morpho.org"}}
+- {name: ethresearch, type: rss, url: "https://ethresear.ch/latest.rss", groupe: gouvernance, poids: 3,
+   archive: {type: discourse, url: "https://ethresear.ch"}}
+- {name: eth-magicians, type: rss, url: "https://ethereum-magicians.org/latest.rss", groupe: gouvernance, poids: 2}
+- {name: snapshot, type: snapshot, groupe: gouvernance, poids: 2, archive: {type: snapshot}}
+# --- Fondateurs (canaux publics) ---
+- {name: vitalik-blog, type: rss, url: "https://vitalik.eth.limo/feed.xml", groupe: fondateur, poids: 5,
+   archive: {type: rss_tout}}
+- {name: farcaster-vitalik, type: farcaster, fid: 5650, auteur: "Vitalik Buterin", groupe: fondateur, poids: 5, archive: {type: farcaster}}
+- {name: farcaster-dwr, type: farcaster, username: dwr, auteur: "Dan Romero", groupe: fondateur, poids: 3}
+# --- Plaintes d'utilisateurs ---
+- {name: hackernews, type: hn, requetes: ["DEX fees", "crypto exchange problem", "stablecoin payments", "onchain options", "tokenized assets"], groupe: plaintes, poids: 1,
+   archive: {type: hn}}
+- {name: github-issues, type: github, requetes: ["\"funding rate\" in:title is:issue", "\"would be great\" dex in:body is:issue"], groupe: plaintes, poids: 1}
+# --- Médias (relais : comptent comme une seule source par acteur cité) ---
+- {name: theblock, type: rss, url: "https://www.theblock.co/rss.xml", groupe: media, poids: 2}
+- {name: coindesk, type: rss, url: "https://www.coindesk.com/arc/outboundfeeds/rss/", groupe: media, poids: 2}
+- {name: cointelegraph, type: rss, url: "https://cointelegraph.com/rss", groupe: media, poids: 2}
+- {name: decrypt, type: rss, url: "https://decrypt.co/feed", groupe: media, poids: 2}
+- {name: blockworks, type: rss, url: "https://blockworks.co/feed", groupe: media, poids: 2}
+- {name: dlnews, type: rss, url: "https://www.dlnews.com/arc/outboundfeeds/rss/", groupe: media, poids: 2}
+- {name: unchained, type: rss, url: "https://unchainedcrypto.com/feed/", groupe: media, poids: 2,
+   archive: {type: paged, url: "https://unchainedcrypto.com/feed/?paged={page}"}}
+- {name: bankless, type: rss, url: "https://www.bankless.com/rss/feed", groupe: media, poids: 2}
+- {name: tokendispatch, type: rss, url: "https://www.thetokendispatch.com/feed", groupe: media, poids: 1}
+- {name: wublock, type: rss, url: "https://wublock.substack.com/feed", groupe: media, poids: 2}
+- {name: tg-wublock, type: telegram, canal: WuBlockchainEnglish, groupe: media, poids: 2, archive: {type: telegram}}
+# --- Annonces d'exchanges ---
+- {name: annonces-binance-tg, type: telegram, canal: binance_announcements, groupe: annonces, poids: 3}
+- {name: annonces-okx, type: okx, groupe: annonces, poids: 3}
+- {name: annonces-kucoin, type: kucoin, groupe: annonces, poids: 2}
+- {name: kraken-blog, type: rss, url: "https://blog.kraken.com/feed", groupe: annonces, poids: 2}
+
+# Pages portefeuille des fonds (diff quotidien)
+portfolios:
+  Pantera: "https://panteracapital.com/portfolio/"
+  Multicoin: "https://multicoin.capital/portfolio/"
+  Variant: "https://variant.fund/portfolio/"
+  1kx: "https://1kx.capital/portfolio"
+  Paradigm: "https://www.paradigm.xyz/portfolio"
+  Dragonfly: "https://dragonfly.xyz/portfolio"
+  a16z crypto: "https://a16zcrypto.com/portfolio/"
+  YZi Labs: "https://yzilabs.com/portfolio"
+  Hashed: "https://www.hashed.com/portfolio"

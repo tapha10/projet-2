@@ -1,0 +1,176 @@
+"""Éliminatoires, quel que soit le score."""
+import re
+from datetime import timedelta
+
+from . import config, db, http, market, projects, text
+
+CHAINS = {"ethereum": "1", "binance-smart-chain": "56", "arbitrum-one": "42161", "base": "8453", "optimistic-ethereum": "10",
+          "polygon-pos": "137", "avalanche": "43114", "linea": "59144", "scroll": "534352", "sonic": "146"}
+RPC = "https://ethereum-rpc.publicnode.com"
+
+
+def goplus(plats):
+    """(données, chaîne, adresse) pour la première chaîne couverte par GoPlus."""
+    for chain, cid in CHAINS.items():
+        addr = plats.get(chain)
+        if not addr:
+            continue
+        d = http.try_json(f"https://api.gopluslabs.io/api/v1/token_security/{cid}?contract_addresses={addr}", ttl=3600)
+        res = (d or {}).get("result") or {}
+        if res:
+            return next(iter(res.values())), cid, addr
+    addr = plats.get("solana")
+    if addr:
+        d = http.try_json(f"https://api.gopluslabs.io/api/v1/solana/token_security?contract_addresses={addr}", ttl=3600)
+        res = (d or {}).get("result") or {}
+        if res:
+            return next(iter(res.values())), "solana", addr
+    return None, None, None
+
+
+def is_single_wallet(addr, cid):
+    if not addr or re.fullmatch(r"0x0{40}|0x0{36}dead", addr, re.I):
+        return False
+    if cid != "1":
+        return None
+    d = http.try_json(RPC, method="POST", json_body={"jsonrpc": "2.0", "id": 1, "method": "eth_getCode", "params": [addr, "latest"]}, ttl=86400)
+    code = (d or {}).get("result")
+    return None if code is None else code in ("0x", "0x0")
+
+
+def contract_problems(sec, cid):
+    """Problèmes du contrat d'après GoPlus. Renvoie (éliminatoires, non_vérifiés)."""
+    e = config.cfg()["eliminatoires"]
+    bad, unknown = [], []
+    if cid == "solana":
+        for k, label in (("mintable", "mint"), ("freezable", "gel des comptes")):
+            x = sec.get(k) or {}
+            if x.get("status") == "1" and len(x.get("authority") or []) == 1:
+                bad.append(f"{label} aux mains d'une seule autorité")
+        holders = sec.get("holders") or []
+    else:
+        flag = lambda k: str(sec.get(k)) == "1"
+        if flag("is_honeypot") or flag("cannot_sell_all") or flag("cannot_buy"):
+            bad.append("contrat non vendable (honeypot)")
+        for k in ("buy_tax", "sell_tax"):
+            try:
+                if float(sec.get(k) or 0) > e["taxe_max"]:
+                    bad.append(f"taxe {k} de {float(sec[k]):.0%}")
+            except ValueError:
+                pass
+        if flag("is_mintable") or flag("is_blacklisted") or flag("owner_change_balance"):
+            single = is_single_wallet(sec.get("owner_address"), cid)
+            if single:
+                bad.append("mint ou blacklist aux mains d'une seule adresse")
+            elif single is None and sec.get("owner_address"):
+                unknown.append("nature du propriétaire (mint/blacklist) non vérifiée")
+        if flag("hidden_owner"):
+            bad.append("propriétaire caché")
+        holders = sec.get("holders") or []
+    loose = []
+    for h in holders:
+        try:
+            pct = float(h.get("percent") or 0)
+        except ValueError:
+            continue
+        if not h.get("tag") and not int(h.get("is_contract") or 0) and not int(h.get("is_locked") or 0) \
+                and not re.fullmatch(r"0x0{36}(0000|dead)", h.get("address") or "", re.I):
+            loose.append(pct)
+    if loose and (max(loose) > e["wallet_non_identifie_max"] or sum(loose[:10]) > e["top10_non_identifies_max"]):
+        bad.append(f"forte concentration : plus gros wallet non identifié {max(loose):.0%}, top 10 {sum(loose[:10]):.0%}")
+    if not holders:
+        unknown.append("répartition des détenteurs inconnue")
+    return bad, unknown
+
+
+def official_contract(plats, pages, raw):
+    hay = (raw + " ".join(pages.values())).lower()
+    for chain, addr in plats.items():
+        if addr.lower() in hay:
+            url = next((u for u, t in pages.items() if addr.lower() in t.lower()), next(iter(pages), None))
+            return chain, addr, url
+    return None
+
+
+def official_contract_deep(plats, site, seen=(), links=()):
+    """Deuxième recherche : plan du site et export texte de la documentation officielle."""
+    dom = text.domain(site)
+    brand = dom.split(".")[0]
+    doms = [dom] + sorted({text.domain(u) for u in seen if len(brand) >= 5 and text.domain(u).split(".")[0] == brand} - {dom})
+    urls = [u for d in doms[:3] for u in (f"https://docs.{d}/llms-full.txt", f"https://docs.{d}/sitemap.xml", f"https://{d}/llms-full.txt")]
+    found = {}
+    # liens « token / claim / contrat » vus sur des pages du même propriétaire
+    todo = sorted((x for x in links if text.domain(x).split(".")[0] == brand and re.search(r"claim|token|contract|address|deploy", x, re.I)),
+                  key=lambda x: (0 if re.search(r"claim|contract|address", x, re.I) else 1, len(x)))[:8]
+    for u in urls:
+        try:
+            s, _, body = http.fetch(u, ttl=86400, timeout=25)
+        except Exception:
+            continue
+        if s >= 400:
+            continue
+        t = body.decode("utf-8", "replace")
+        if u.endswith(".xml"):
+            todo += [x for x in re.findall(r"<loc>\s*([^<]+?)\s*</loc>", t) if re.search(r"token|contract|address|deploy", x, re.I)][:6]
+        else:
+            found[u] = t
+    for u in dict.fromkeys(todo):
+        try:
+            s, _, body = http.fetch(u, ttl=86400, timeout=25)
+            if s < 400:
+                found[u] = body.decode("utf-8", "replace")
+        except Exception:
+            pass
+    return official_contract(plats, found, "")
+
+
+def coordinated_pump(symbol, name):
+    """Plusieurs comptes avec le même texte en 48 h."""
+    since = db.iso(db.now() - timedelta(hours=48))
+    rows = db.q("SELECT auteur, simhash FROM docs WHERE vu>=? AND simhash IS NOT NULL AND (texte LIKE ? OR texte LIKE ?)",
+                since, f"%${symbol}%", f"%{name}%")
+    n = config.cfg()["eliminatoires"]["messages_identiques_min_auteurs"]
+    for a in rows:
+        authors = {b["auteur"] for b in rows if b["auteur"] and text.hamming(a["simhash"], b["simhash"]) <= 3}
+        if len(authors) >= n:
+            return True
+    return False
+
+
+def check(p, q, pages, raw, unlock, links=()):
+    """Renvoie {eliminatoires, non_verifies, contrat, goplus...}."""
+    plats = market.contracts(p)
+    native = projects.extra(projects.get(p["slug"])).get("natif")
+    out = {"eliminatoires": [], "non_verifies": [], "contrat": None, "goplus": None, "chaine_id": None, "adresse": None}
+    if plats:
+        sec, cid, addr = goplus(plats)
+        out.update(goplus=sec, chaine_id=cid, adresse=addr)
+        if sec is None:
+            out["non_verifies"].append("sécurité du contrat non vérifiable (chaîne non couverte ou API indisponible)")
+        else:
+            bad, unk = contract_problems(sec, cid)
+            out["eliminatoires"] += bad
+            out["non_verifies"] += unk
+        off = official_contract(plats, pages, raw) or official_contract_deep(plats, p["url"], pages, links)
+        if off:
+            out["contrat"] = {"chaine": off[0], "adresse": off[1], "lien": off[2]}
+        else:
+            out["eliminatoires"].append("adresse du contrat non confirmée par le site officiel (risque de faux token)")
+    elif native:
+        out["contrat"] = {"chaine": "actif natif", "adresse": "pas de contrat (actif natif)", "lien": p["url"]}
+    else:
+        out["non_verifies"].append("adresses de contrat indisponibles")
+    ok, detail, link = market.liquidity(p, q)
+    out["liquidite"] = {"detail": detail, "lien": link}
+    if ok is False:
+        out["eliminatoires"].append("liquidité trop faible : " + detail)
+    elif ok is None:
+        out["non_verifies"].append(detail)
+    e = config.cfg()["eliminatoires"]
+    if unlock and unlock.get("date") and (unlock.get("pct") or 0) > e["unlock_max_pct"]:
+        d = db.parse_date(unlock["date"])
+        if d and db.now() <= d <= db.now() + timedelta(days=e["unlock_horizon_jours"]):
+            out["eliminatoires"].append(f"unlock de {unlock['pct']} % le {unlock['date'][:10]}")
+    if coordinated_pump(q["symbole"], p["nom"]):
+        out["eliminatoires"].append("plusieurs comptes poussent le token avec le même texte (pump organisé)")
+    return out

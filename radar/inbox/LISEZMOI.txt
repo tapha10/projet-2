@@ -1,0 +1,3 @@
+Collez ici un fichier .txt ou .url contenant un lien par ligne (tweet relayé, article, post).
+Radar les lit au prochain passage puis les range dans inbox/traites/.
+Ligne optionnelle "# texte: ..." pour coller le texte d'un post que Radar ne peut pas lire (X).

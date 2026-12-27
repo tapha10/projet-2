@@ -1,0 +1,152 @@
+import argparse
+import csv
+import json
+import signal
+import sys
+
+from . import alerts, collect, config, daemon, db, dossier, footprints, llm, market, projects, recap, scoring
+
+
+def statut():
+    print(f"RADAR — {alerts.local(db.now()):%d/%m %H:%M} ({config.cfg()['fuseau']})")
+    sup = db.get("battement:superviseur", {}).get("ts")
+    alive = sup and (db.now() - db.parse_date(sup)).total_seconds() < 180
+    print("Service : " + ("actif" if alive else "ARRÊTÉ (lancez install.sh ou `radar run`)"))
+    for n in daemon.WORKERS:
+        b = db.get(f"battement:{n}")
+        age = f"il y a {(db.now() - db.parse_date(b['ts'])).total_seconds() / 60:.0f} min" if b else "jamais"
+        print(f"  boucle {n:<9} {age:<14} {b['info'] if b else ''}")
+    print(f"Documents lus aujourd'hui : {db.get(f'lus:{db.today()}', 0)} (total {db.one('SELECT COUNT(*) n FROM docs')['n']})")
+    w = {r["lot"]: r["n"] for r in db.q("SELECT lot, COUNT(*) n FROM passages WHERE etat='attente' GROUP BY lot")}
+    print(f"File d'attente : {w.get('neuf', 0)} passages neufs, {w.get('archives', 0)} d'archives")
+    print(f"Appels Claude aujourd'hui : neuf {llm.used('neuf')}/{llm.budget('neuf')}, archives {llm.used('archives')}/{llm.budget('archives')}")
+    a = db.one("SELECT COUNT(*) n, SUM(fini) f, SUM(lus) l, MIN(plus_ancien) m FROM archives")
+    print(f"Archives : {a['l'] or 0} documents anciens, {a['n']} sources entamées, {a['f'] or 0} terminées, plus ancienne date {a['m'] or '—'}")
+    for r in db.q("SELECT * FROM archives ORDER BY maj DESC LIMIT 5"):
+        print(f"    {r['source']:<20} position {r['curseur'][:24]:<24} jusqu'au {r['plus_ancien'] or '?'}{' (fini)' if r['fini'] else ''}")
+    s = db.one("SELECT COUNT(*) t, SUM(erreur IS NULL AND dernier_ok IS NOT NULL) ok, SUM(erreur IS NOT NULL) ko, SUM(decouverte) d FROM sources")
+    print(f"Sources : {s['t']} dont {s['ok'] or 0} actives, {s['ko'] or 0} en panne, {s['d'] or 0} ajoutées automatiquement")
+    n = db.one("SELECT COUNT(*) n FROM problemes")["n"]
+    print(f"Mémoire : {n} problèmes ouverts, {db.one('SELECT COUNT(*) n FROM projets')['n']} projets connus, "
+          f"{db.one('SELECT COUNT(*) n FROM dossiers')['n']} dossiers")
+    print("Telegram : " + ("configuré" if alerts.telegram_configured() else "non configuré (alertes dans alertes/)"))
+    ev = db.q("SELECT * FROM evenements WHERE genre IN ('erreur','redemarrage','llm','telegram') ORDER BY id DESC LIMIT 3")
+    for e in ev:
+        print(f"  ! {e['ts'][:16]} {e['texte'].strip().splitlines()[-1][:140]}")
+
+
+def show_dossier(token):
+    row, d = dossier.find(token)
+    if not d:
+        print(f"Aucun dossier « {token} ». Dossiers connus : " + ", ".join(
+            json.loads(r["donnees"])["symbole"] for r in db.q("SELECT donnees FROM dossiers ORDER BY score DESC LIMIT 30")) or "aucun")
+        return
+    print(alerts.format_alert(d))
+    print(f"\n— Détail (mis à jour {row['maj'][:16]}) — {d['motif']}")
+    pts = config.cfg()["points"]
+    for k in "ABGCDEF":
+        c = d["criteres"][k]
+        print(f"\n{k} {scoring.NOMS[k]} [{c['v']}, {pts[k]} pts] ({c['date']})\n   {c['raison']}\n   {c['lien'] or ''}")
+    print("\nEMPREINTES")
+    for f in d["faits"]:
+        print(f"• [{f['niveau']}] {f['fait']}\n    {f.get('commande') or f['lien']}")
+        if f.get("interpretation"):
+            print(f"    [{f.get('niveau_deduction') or 'INDICE'}] {f['interpretation']} — banal : {f.get('explication_banale')}")
+    print("Pistes sans résultat : " + " ; ".join(d["pistes_vides"]))
+    w = d["fenetre"]
+    if w.get("emax"):
+        print(f"\nCALCULS  P0 {market.fp(w['p0'])} (T0 {w['t0'][:10]}) | S {market.fp(w['s'])} : {w['s_raison']}\n  T1 {market.fp(w['t1'])} : {w['t1_raison']}"
+              f"\n  Emax = (T1 + R×S)/(1+R) = {market.fp(w['emax'])} | date limite {w['date_limite'][:10]} ({w['raison_date']})")
+    s = d.get("securite", {})
+    print(f"\nSÉCURITÉ  éliminatoires : {s.get('eliminatoires') or 'aucun'} | non vérifié : {s.get('non_verifies') or 'rien'} | {s.get('liquidite', {}).get('detail', '')}")
+    print(f"LIEN TOKEN  {d['lien_token']['explication'] + ' ' + d['lien_token']['url'] if d.get('lien_token') else 'non démontré'}")
+    print(f"MATCHING  {d.get('match', {}).get('pourquoi_retenu', '')}")
+    for c in d.get("match", {}).get("candidats", []):
+        print(f"  - {c.get('slug')} : {c.get('pourquoi')}")
+    print("AVOCAT DU DIABLE  " + " | ".join([str(d["diable"].get("argument_principal"))] + list(d["diable"].get("autres", []))))
+
+
+def bilan(path=None):
+    rows = db.q("SELECT * FROM journal ORDER BY ts")
+    head = ["date", "token", "couleur", "score", "prix", "emax", "date_limite", "t1", "invalidation", "prix_j1", "prix_j7", "prix_j30", "var_j1", "var_j7", "var_j30"]
+    table = []
+    for r in rows:
+        w, p = json.loads(r["fenetre"]), json.loads(r["plan"])
+        var = lambda x: f"{x / r['prix'] - 1:+.1%}" if x and r["prix"] else ""
+        table.append([r["ts"][:16], r["symbole"], r["couleur"], r["score"], r["prix"], w.get("emax"), (w.get("date_limite") or "")[:10],
+                      p.get("t1"), p.get("s"), r["j1"], r["j7"], r["j30"], var(r["j1"]), var(r["j7"]), var(r["j30"])])
+    print("Aucune alerte enregistrée pour l'instant." if not table else " | ".join(head))
+    for t in table:
+        print(" | ".join("" if x is None else str(x) for x in t))
+    path = path or str(config.DATA / "bilan.csv")
+    with open(path, "w", newline="", encoding="utf-8") as f:
+        w_ = csv.writer(f)
+        w_.writerow(head)
+        w_.writerows(table)
+    print(f"CSV : {path}")
+
+
+def scan(analyse=True):
+    """Un passage complet au premier plan."""
+    collect.load_sources()
+    db.run("UPDATE sources SET prochain=0")
+    print("Collecte…", flush=True)
+    n = daemon.neuf_once()
+    ko = db.q("SELECT name,erreur FROM sources WHERE erreur IS NOT NULL")
+    print(f"{n} nouveaux documents ; {len(ko)} source(s) en panne")
+    for r in ko:
+        print(f"  - {r['name']} : {r['erreur'][:120]}")
+    if analyse:
+        print("Analyse…", flush=True)
+        for _ in range(3):
+            print(f"  {daemon.analyse_once()} élément(s) traités ({llm.used()} appels aujourd'hui)", flush=True)
+
+
+def main():
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
+    if sys.stdout is None:  # Windows, pythonw : pas de console
+        sys.stdout = sys.stderr = open(config.ROOT / "data" / "radar.log", "a", encoding="utf-8")
+    for stream in (sys.stdout, sys.stderr):
+        try:
+            stream.reconfigure(encoding="utf-8", errors="replace")
+        except AttributeError:
+            pass
+    ap = argparse.ArgumentParser(prog="radar", description="Veille crypto locale. Informe, ne trade pas.")
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    sub.add_parser("statut")
+    sub.add_parser("dossier").add_argument("token")
+    s = sub.add_parser("scan")
+    s.add_argument("--sans-analyse", action="store_true")
+    r = sub.add_parser("recap")
+    r.add_argument("--envoyer", action="store_true")
+    sub.add_parser("bilan").add_argument("--csv")
+    sub.add_parser("run")
+    sub.add_parser("telegram-test")
+    sub.add_parser("worker").add_argument("nom", choices=daemon.WORKERS)
+    a = ap.parse_args()
+    config.cfg()
+    if a.cmd == "statut":
+        statut()
+    elif a.cmd == "dossier":
+        show_dossier(a.token)
+    elif a.cmd == "scan":
+        scan(not a.sans_analyse)
+    elif a.cmd == "recap":
+        collect.load_sources()
+        msg = recap.build()
+        alerts.send(msg, "recap") if a.envoyer else print(msg)
+    elif a.cmd == "bilan":
+        bilan(a.csv)
+    elif a.cmd == "run":
+        daemon.supervise()
+    elif a.cmd == "worker":
+        daemon.worker(a.nom)
+    elif a.cmd == "telegram-test":
+        if not alerts.telegram_configured():
+            sys.exit("Remplissez TELEGRAM_BOT_TOKEN et TELEGRAM_CHAT_ID dans .env")
+        ok = alerts.send("📡 Radar : test d'alerte réussi.", "test")
+        print("Envoyé" if ok else "Échec : voir `radar statut`")
+
+
+if __name__ == "__main__":
+    main()
