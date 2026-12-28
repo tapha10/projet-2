@@ -62,6 +62,14 @@ def origin_key(qui, passage):
     return who
 
 
+def attribution(qui, doc_text):
+    """Une personne n'est citée que si le texte la nomme : l'auteur technique d'un flux n'est pas forcément l'auteur."""
+    m = re.match(r"^(.*?)\s*\(([^)]+)\)\s*$", qui)
+    if m and text.norm(m.group(2)) not in text.norm(doc_text):
+        return m.group(1).strip() or "inconnu"
+    return qui
+
+
 def store(r, pb):
     c = config.cfg()["tri"]
     en = str(pb.get("probleme_en") or pb["probleme"])
@@ -94,9 +102,10 @@ def store(r, pb):
             poids = min(poids, 2)
         poids = int(poids * src["fiabilite"])
     cit = str(pb["citation"])[:300]
+    qui = attribution(str(pb.get("qui_le_dit", "inconnu")), doc["texte"])[:120]
     db.run("INSERT OR IGNORE INTO mentions(probleme_id,doc_id,qui,poids,citation,url,publie,citation_ok,origine) "
-           "VALUES(?,?,?,?,?,?,?,?,?)", best, r["doc_id"], str(pb.get("qui_le_dit", "inconnu"))[:120], poids, cit,
-           doc["url"], doc["publie"], int(text.quote_in(cit, doc["texte"])), origin_key(pb.get("qui_le_dit", ""), r["texte"]))
+           "VALUES(?,?,?,?,?,?,?,?,?)", best, r["doc_id"], qui, poids, cit,
+           doc["url"], doc["publie"], int(text.quote_in(cit, doc["texte"])), origin_key(qui, r["texte"]))
     db.run("UPDATE sources SET utiles=utiles+1 WHERE name=?", doc["source"])
 
 

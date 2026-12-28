@@ -86,6 +86,25 @@ def set_extra(slug, **kw):
     db.run("UPDATE projets SET extra=? WHERE slug=?", json.dumps(e), slug)
 
 
+ARTICLE = re.compile(r"^https?://[^?#]+/(blog|news|announcements?|updates)/([^?#]*/)?[^/?#.]{12,}/?$", re.I)
+
+
+def recent_posts(links, official, seen, limit=5, tries=16):
+    """Les dernières annonces du projet (les plus récentes d'abord) : un lancement s'y lit avant l'accueil."""
+    cands = sorted((l for l in links if ARTICLE.search(l) and official(l) and l not in seen),
+                   key=lambda l: (not re.search(r"announc|introduc|launch", l, re.I), l))[:tries]
+    found = []
+    for u in cands:
+        try:
+            s, ctype, body = http.fetch(u, ttl=86400, timeout=30)
+        except Exception:
+            continue
+        if s < 400 and "html" in ctype:
+            title, body_text, published = text.html_text(body.decode("utf-8", "replace"))
+            found.append((published or "", u, body_text[:200000]))
+    return {u: t for _, u, t in sorted(found, reverse=True)[:limit]}
+
+
 def site_pages(p, max_pages=12):
     """Accueil, docs, tokenomics, conditions : {url: texte}, plus tous les liens vus. Cache 1 jour."""
     url = p["url"]
@@ -122,4 +141,5 @@ def site_pages(p, max_pages=12):
         queue += nxt[:10]
         if len(pages) == 1:
             queue += [f"https://docs.{dom}", url.rstrip("/") + "/terms"]
+    pages.update(recent_posts(all_links, official, set(pages)))
     return pages, all_links, raw

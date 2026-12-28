@@ -190,3 +190,15 @@ def test_pages_recentes_ignore_reconstruction_du_site():
 def test_recherche_des_mots_du_probleme():
     assert footprints.find_terms("Our AI agents hunt vulnerabilities daily.", ["AI-accelerated", "find vulnerabilities"])
     assert not footprints.find_terms("Vulnerabilities are listed here.", ["AI-accelerated", "find vulnerabilities"])
+
+
+def test_adresses_d_articles():
+    from radarlib import projects
+    assert projects.ARTICLE.search("https://immunefi.com/blog/company-announcement/immunefi-studio-the-suite/")
+    assert not projects.ARTICLE.search("https://immunefi.com/blog/")
+    assert not projects.ARTICLE.search("https://immunefi.com/blog/_next/static/chunks/a1.css")
+
+
+def test_auteur_absent_du_texte_non_attribue():
+    assert extract.attribution("Pantera (Raymond Yu)", "Cosmo Jiang writes about Pantera") == "Pantera"
+    assert extract.attribution("Pantera (Cosmo Jiang)", "Cosmo Jiang writes") == "Pantera (Cosmo Jiang)"
