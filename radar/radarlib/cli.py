@@ -111,6 +111,34 @@ def recalcul():
         print(f"{color} {d['symbole']:<10} {before:g} → {d['score']:g}  {why}\n     D {d['criteres']['D']['v']} : {d['criteres']['D']['raison'][:200]}")
 
 
+def suivi():
+    """Relevé du jour (suivi/AAAA-MM-JJ.md) comparé au relevé précédent. Aucun appel au modèle."""
+    folder = config.ROOT / "suivi"
+    folder.mkdir(exist_ok=True)
+    today = db.today()
+    previous = sorted(f for f in folder.glob("*.json") if f.stem < today)
+    old = json.loads(previous[-1].read_text(encoding="utf-8")) if previous else {}
+    now, lines = {}, [f"# Suivi Radar du {today}", "",
+                      "| Token | Note | Évolution | Couleur | Prix | Prix vs relevé précédent | Ce qui bloque |", "|---|---|---|---|---|---|---|"]
+    for row in db.q("SELECT * FROM dossiers ORDER BY score DESC"):
+        d, p = json.loads(row["donnees"]), projects.get(row["slug"])
+        q = market.quote(p["gecko_id"], ttl=600) if p and p["gecko_id"] else None
+        price = q.get("prix") if q else None
+        key = f"{row['slug']}#{row['probleme_id']}"
+        now[key] = {"note": d["score"], "prix": price}
+        o = old.get(key)
+        delta = "nouveau" if old and not o else "—" if not o else f"{d['score'] - o['note']:+g}"
+        move = f"{(price / o['prix'] - 1) * 100:+.1f} %" if o and price and o.get("prix") else "—"
+        lines.append(f"| {d['symbole']} | {d['score']:g} | {delta} | {d['couleur']} | {market.fp(price) if price else 'pas de token'} | {move} | {d['motif']} |")
+    n_alerts = db.one("SELECT COUNT(*) n FROM alertes WHERE genre IN ('ouverture','sortie','changement')")["n"]
+    lines += ["", f"Alertes envoyées depuis le début : {n_alerts}. Seuil d'alerte : {config.cfg()['decision']['alerte']}/100.",
+              f"Problèmes en mémoire : {db.one('SELECT COUNT(*) n FROM problemes')['n']}. Documents lus : {db.one('SELECT COUNT(*) n FROM docs')['n']}.",
+              "Radar informe, ne promet rien et ne trade pas."]
+    (folder / f"{today}.json").write_text(json.dumps(now), encoding="utf-8")
+    (folder / f"{today}.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
+    print("\n".join(lines))
+
+
 def bilan(path=None):
     rows = db.q("SELECT * FROM journal ORDER BY ts")
     head = ["date", "token", "couleur", "score", "prix", "emax", "date_limite", "t1", "invalidation", "prix_j1", "prix_j7", "prix_j30", "var_j1", "var_j7", "var_j30"]
@@ -168,6 +196,7 @@ def main():
     sub.add_parser("run")
     sub.add_parser("derriere").add_argument("token")
     sub.add_parser("recalcul")
+    sub.add_parser("suivi")
     sub.add_parser("telegram-test")
     sub.add_parser("worker").add_argument("nom", choices=daemon.WORKERS)
     a = ap.parse_args()
@@ -186,6 +215,8 @@ def main():
         bilan(a.csv)
     elif a.cmd == "derriere":
         derriere(a.token)
+    elif a.cmd == "suivi":
+        suivi()
     elif a.cmd == "recalcul":
         recalcul()
     elif a.cmd == "run":

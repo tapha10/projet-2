@@ -106,6 +106,8 @@ Greenhouse / Lever / Ashby.
 
 Seul PROUVÉ valide le critère D. Limites : YZi Labs et Coinbase Ventures n'ont pas de page lisible ; un projet sans levée publique ni société déclarée peut rester anonyme ; les noms de dirigeants SEC exigent `SEC_CONTACT_EMAIL`.
 
+`radar suivi` écrit le relevé du jour dans `suivi/` et le compare au précédent.
+
 `radar recalcul` remet à jour investisseurs, prix, contrat et notes sans appel au modèle.
 
 ## Empreinte cachée : ce qui la repère
