@@ -96,6 +96,8 @@ def recalcul():
         d["criteres"]["D"] = dossier.backing_criterion(who, [], p["url"])
         q = market.quote(p["gecko_id"], ttl=0) if p["gecko_id"] else None
         if q and q.get("prix"):
+            if (d.get("unlock") or {}).get("estime"):  # une estimation se recalcule, elle ne se conserve pas
+                d["unlock"] = None
             safety = security.check(p, q, pages, raw, d.get("unlock"), links)
             safety.pop("goplus", None)
             if safety.get("unlock"):
