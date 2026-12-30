@@ -195,6 +195,7 @@ def test_recherche_des_mots_du_probleme():
 def test_adresses_d_articles():
     from radarlib import projects
     assert projects.ARTICLE.search("https://immunefi.com/blog/company-announcement/immunefi-studio-the-suite/")
+    assert projects.ARTICLE.search("https://blog.gaib.ai/gaib-at-one-year/")
     assert not projects.ARTICLE.search("https://immunefi.com/blog/")
     assert not projects.ARTICLE.search("https://immunefi.com/blog/_next/static/chunks/a1.css")
 
@@ -215,5 +216,5 @@ def test_deblocage_de_premiere_annee():
 
 def test_deblocage_note_a_la_main():
     from radarlib import security
-    u = security.manual_unlock("gaib", db.parse_date("2026-12-30"))
-    assert u["date"] == "2027-01-19" and u["pct"] == 10
+    assert security.manual_unlock("gaib", db.parse_date("2026-12-30")) is None  # prolongé de 6 mois
+    assert security.manual_unlock("gaib", db.parse_date("2027-05-01"))["date"] == "2027-05-19"

@@ -1,7 +1,10 @@
 # Calendriers lus à la main quand Radar ne peut pas les lire (image, PDF illisible).
 gaib:
-  pct: 10          # % de l'offre en circulation libéré par mois, d'après le tableau officiel (lecture du 2026-12-30)
+  # Équipe et premiers investisseurs : blocage prolongé de 6 mois (https://blog.gaib.ai/gaib-at-one-year/, 2026-11-25).
+  # Communauté / écosystème : le tableau initial prévoit environ 3 % de l'offre en circulation par mois,
+  # mais l'offre affichée par CoinGecko n'a pas bougé : non compté, à surveiller.
+  pct: 7           # environ, une fois la libération de l'équipe et des investisseurs commencée
   jour: 19         # lancement le 2025-11-19, libération supposée mensuelle à cette date
-  debut: "2026-11-19"
-  fin: "2028-11-19"
-  url: "https://docs.gaib.ai"
+  debut: "2027-05-19"
+  fin: "2029-05-19"
+  url: "https://blog.gaib.ai/gaib-at-one-year/"

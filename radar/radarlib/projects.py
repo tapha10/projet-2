@@ -86,7 +86,7 @@ def set_extra(slug, **kw):
     db.run("UPDATE projets SET extra=? WHERE slug=?", json.dumps(e), slug)
 
 
-ARTICLE = re.compile(r"^https?://[^?#]+/(blog|news|announcements?|updates)/([^?#]*/)?[^/?#.]{12,}/?$", re.I)
+ARTICLE = re.compile(r"^https?://([^?#]+/(blog|news|announcements?|updates)/([^?#]*/)?|blog\.[^/?#]+/)[^/?#.]{12,}/?$", re.I)
 
 
 def recent_posts(links, official, seen, limit=5, tries=16):
