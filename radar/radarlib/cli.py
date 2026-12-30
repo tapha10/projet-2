@@ -125,8 +125,12 @@ def suivi():
     old = json.loads(previous[-1].read_text(encoding="utf-8")) if previous else {}
     now, lines = {}, [f"# Suivi Radar du {today}", "",
                       "| Token | Note | Évolution | Couleur | Prix | Prix vs relevé précédent | Ce qui bloque |", "|---|---|---|---|---|---|---|"]
+    partial = 0
     for row in db.q("SELECT * FROM dossiers ORDER BY score DESC"):
         d, p = json.loads(row["donnees"]), projects.get(row["slug"])
+        if d["criteres"]["B"]["v"] != "OUI":
+            partial += 1
+            continue
         q = market.quote(p["gecko_id"], ttl=600) if p and p["gecko_id"] else None
         price = q.get("prix") if q else None
         key = f"{row['slug']}#{row['probleme_id']}"
@@ -136,7 +140,7 @@ def suivi():
         move = f"{(price / o['prix'] - 1) * 100:+.1f} %" if o and price and o.get("prix") else "—"
         lines.append(f"| {d['symbole']} | {d['score']:g} | {delta} | {d['couleur']} | {market.fp(price) if price else 'pas de token'} | {move} | {d['motif']} |")
     n_alerts = db.one("SELECT COUNT(*) n FROM alertes WHERE genre IN ('ouverture','sortie','changement')")["n"]
-    lines += ["", f"Alertes envoyées depuis le début : {n_alerts}. Seuil d'alerte : {config.cfg()['decision']['alerte']}/100.",
+    lines += ["", f"Projets écartés du tableau parce qu'ils ne résolvent pas tout le problème : {partial}.", f"Alertes envoyées depuis le début : {n_alerts}. Seuil d'alerte : {config.cfg()['decision']['alerte']}/100.",
               f"Problèmes en mémoire : {db.one('SELECT COUNT(*) n FROM problemes')['n']}. Documents lus : {db.one('SELECT COUNT(*) n FROM docs')['n']}.",
               "Radar informe, ne promet rien et ne trade pas."]
     (folder / f"{today}.json").write_text(json.dumps(now), encoding="utf-8")

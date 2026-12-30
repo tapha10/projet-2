@@ -69,6 +69,8 @@ def conn():
         c.execute("PRAGMA journal_mode=WAL")
         c.execute("PRAGMA busy_timeout=60000")
         c.executescript(SCHEMA)
+        if "exigences" not in [r[1] for r in c.execute("PRAGMA table_info(problemes)")]:
+            c.execute("ALTER TABLE problemes ADD COLUMN exigences TEXT")
         _local.c = c
     return c
 

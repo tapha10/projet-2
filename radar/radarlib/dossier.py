@@ -117,7 +117,8 @@ def match(pbs, lot):
             allowed[pb["id"]] = {r["slug"] for _, _, r in cands}
             desc = "\n".join(_line(r, h) for _, h, r in cands)
             blocks.append(f"PROBLÈME id={pb['id']} : {llm.data_block(pb['texte_en'])}\nSolution recherchée : "
-                          f"{llm.data_block(pb['solution'])}\nCANDIDATS :\n{llm.data_block(desc)}")
+                          f"{llm.data_block(pb['solution'])}\nExigences (toutes nécessaires) : "
+                          f"{llm.data_block(' ; '.join(json.loads(pb['exigences'] or '[]')) or 'non précisées')}\nCANDIDATS :\n{llm.data_block(desc)}")
     if not blocks:
         return []
     out = None
@@ -137,7 +138,8 @@ def match(pbs, lot):
 # ---------- Enquête ----------
 ANALYSE = """Analyse le projet face au problème, UNIQUEMENT à partir des données fournies.
 Réponds : {
-"meme_solution":"OUI|PARTIEL|NON","phrase_projet":"copie EXACTE d'une phrase des pages du projet qui décrit la solution",
+"meme_solution":"OUI|PARTIEL|NON",
+"exigences":[{"exigence":"fonction indispensable","couverte":true/false,"citation":"copie EXACTE d'une phrase des pages qui le prouve","url":"..."}],"phrase_projet":"copie EXACTE d'une phrase des pages du projet qui décrit la solution",
 "solution":"ce que fait le projet, une phrase","en_service":"OUI|PARTIEL|NON|INCONNU","en_service_depuis":"date ou inconnu",
 "lien_token":{"clair":true/false,"explication":"pourquoi le TOKEN profite du succès (frais, rachats, usage)","citation":"copie EXACTE d'une phrase des pages","url":"..."},
 "unlock":{"date":"AAAA-MM-JJ ou null","pct":nombre ou null,"citation":"copie EXACTE","url":"..."},
@@ -146,6 +148,8 @@ Réponds : {
 "equipe":[{"nom":"personne","role":"...","citation":"copie EXACTE d'une phrase des pages qui la nomme","url":"..."}],
 "empreintes":[{"id":N,"specifique":true/false,"apprend_non_affiche":true/false,"interpretation":"ce qu'on en déduit","niveau_deduction":"INDICE|RUMEUR",
 "explication_banale":"...","va_dans_le_sens":true/false,"terme_recherche":"mot précis à chercher dans la presse pour savoir si c'est déjà repris"}]}
+Exigences : reprends TOUTES celles fournies avec le problème, sans en retirer ; sinon déduis de la citation les 1 à 4
+indispensables. couverte=true seulement si les pages montrent que le produit le fait AUJOURD'HUI (pas « prévu » ni « conçu pour »).
 Règles : « hébergé chez Cloudflare », « société aux Seychelles » seuls, « code copié d'un projet connu » ne sont PAS spécifiques.
 Une date de domaine banale n'apprend rien. Ne gonfle jamais un indice."""
 
@@ -243,6 +247,20 @@ def backing_criterion(who, claimed, site):
     return crit("INCONNU", "aucune source publique consultée ne nomme d'investisseur")
 
 
+def completeness(required, answers, pages):
+    """Solution complète = chaque exigence prouvée par une phrase réellement présente. Renvoie (verdict, manquantes)."""
+    answers = [a for a in answers or [] if isinstance(a, dict) and a.get("exigence")]
+    required = required or [a["exigence"] for a in answers]
+    if not required:
+        return "INCONNU", []
+    missing = []
+    for i, need in enumerate(required):
+        a = next((x for x in answers if text.norm(x["exigence"]) == text.norm(need)), None) or (answers[i] if len(answers) == len(required) else None)
+        if not (a and a.get("couverte") is True and a.get("citation") and any(text.quote_in(a["citation"], t) for t in pages.values())):
+            missing.append(need)
+    return ("OUI" if not missing else "NON" if len(missing) == len(required) else "PARTIEL"), missing
+
+
 def build(slug, pid, match_info=None, lot="neuf", existing=None):
     """Enquête complète sur un couple (projet, problème). Coûte 3 appels au modèle."""
     p, pb = projects.get(slug), db.one("SELECT * FROM problemes WHERE id=?", pid)
@@ -251,7 +269,7 @@ def build(slug, pid, match_info=None, lot="neuf", existing=None):
     if llm.remaining(lot) < 3:
         raise llm.Quota(lot)
     st = extract.stats(pid)
-    data = {"nom": p["nom"], "slug": slug, "categorie": p["categorie"], "site": p["url"], "probleme": pb["texte"],
+    data = {"nom": p["nom"], "slug": slug, "exigences": json.loads(pb["exigences"] or "[]"), "categorie": p["categorie"], "site": p["url"], "probleme": pb["texte"],
             "match": match_info or (existing or {}).get("match") or {}}
     db.beat("analyste", f"dossier {p['nom']}")
     pages, links, raw = projects.site_pages(p)
@@ -290,7 +308,7 @@ def build(slug, pid, match_info=None, lot="neuf", existing=None):
     corpus = text.relevant(pages, json.loads(pb["mots"] or "[]") + pb["texte_en"].split())
     who = backers.profile(p, pages)
     fact_list = "\n".join(f"id={f['id']} [{f['piste']}] {f['fait']} ({f['lien']})" for f in facts) or "aucun"
-    a = llm.ask(f"{ANALYSE}\n\nPROBLÈME : {llm.data_block(pb['texte_en'])}\nPROJET : {llm.data_block(p['nom'] + ' — ' + p['description'])}\n"
+    a = llm.ask(f"{ANALYSE}\n\nPROBLÈME : {llm.data_block(pb['texte_en'])}\nEXIGENCES : {llm.data_block(' ; '.join(json.loads(pb['exigences'] or '[]')) or 'non fournies')}\nPROJET : {llm.data_block(p['nom'] + ' — ' + p['description'])}\n"
                 f"FAITS RELEVÉS :\n{llm.data_block(fact_list)}\nPAGES :\n{llm.data_block(corpus)}", lot)
     if not isinstance(a, dict):
         return None
@@ -327,8 +345,13 @@ def build(slug, pid, match_info=None, lot="neuf", existing=None):
     same = a.get("meme_solution", "NON")
     if same == "OUI" and not phrase_url:
         same = "PARTIEL"
+    needs = json.loads(pb["exigences"] or "[]")
+    full, lacking = completeness(needs, a.get("exigences"), pages)
+    same = full  # la solution n'est complète que si chaque exigence est prouvée
     cr["B"] = crit(same if same in scoring.VAL else "INCONNU",
                    f"Problème : « {best['citation'] if best else pb['texte']} » | Projet : « {phrase or p['description'][:200]} »", phrase_url or p["url"])
+    if lacking:
+        cr["B"]["raison"] += " | il manque : " + " ; ".join(lacking)
     cr["G"] = crit("OUI", strong[0]["fait"], strong[0]["lien"]) if strong else \
         crit("PARTIEL", "fait spécifique mais impossible de vérifier s'il est déjà relayé : " + maybe[0]["fait"], maybe[0]["lien"]) if maybe else \
         crit("NON", "aucune empreinte spécifique et peu relevée ; pistes : " + " ; ".join(empty))

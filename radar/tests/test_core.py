@@ -218,3 +218,13 @@ def test_deblocage_note_a_la_main():
     from radarlib import security
     assert security.manual_unlock("gaib", db.parse_date("2026-12-30")) is None  # prolongé de 6 mois
     assert security.manual_unlock("gaib", db.parse_date("2027-05-01"))["date"] == "2027-05-19"
+
+
+def test_solution_complete_seulement():
+    from radarlib import dossier
+    pages = {"u": "We offer physical delivery forwards to buyers."}
+    ok = {"exigence": "forwards", "couverte": True, "citation": "physical delivery forwards to buyers"}
+    ko = {"exigence": "options", "couverte": False, "citation": ""}
+    assert dossier.completeness(["forwards"], [ok], pages)[0] == "OUI"
+    assert dossier.completeness(["forwards", "options"], [ok, ko], pages) == ("PARTIEL", ["options"])
+    assert dossier.completeness(["forwards"], [dict(ok, citation="we will build it soon")], pages)[0] == "NON"

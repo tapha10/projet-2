@@ -69,7 +69,9 @@ def build(use_llm=True):
         n = db.one("SELECT COUNT(*) n FROM passages WHERE etat='attente'")["n"]
         out.append(f"• aucun extrait pour l'instant ({n} passages en file d'analyse)")
     out.append("\nDOSSIERS")
-    rows = db.q("SELECT * FROM dossiers WHERE maj>=? AND couleur!='✖' ORDER BY score DESC LIMIT 12", since)
+    # seuls les projets qui résolvent tout le problème sont présentés
+    rows = [r for r in db.q("SELECT * FROM dossiers WHERE maj>=? AND couleur!='✖' ORDER BY score DESC", since)
+            if json.loads(r["donnees"])["criteres"]["B"]["v"] == "OUI"][:12]
     for r in rows:
         d = json.loads(r["donnees"])
         out.append(f"• {d['couleur']} {d['symbole']} {d['score']:.0f}/100 — {d['motif']} (radar dossier {d['symbole']})")

@@ -10,12 +10,16 @@ PROMPT = """Voici des passages de textes publics. Pour chacun, repère les PROBL
 acteur (fonds, fondateur, institution, utilisateurs) qu'un projet crypto avec token pourrait résoudre : infrastructure
 de marché, produit manquant, friction on-chain. Ignore les généralités, les prévisions de prix, la publicité.
 Rien d'exploitable = liste vide pour ce passage.
+Quand le texte est une note entière d'un fonds, d'un expert ou d'une institution : ne retiens que le ou les problèmes CENTRAUX,
+ceux que l'auteur développe et pour lesquels il décrit la solution attendue. Une remarque de passage n'est pas un problème.
+"exigences" = les 1 à 4 fonctions qu'un projet DOIT toutes avoir pour résoudre le problème, selon l'auteur (ex. « contrats à
+terme transférables avec livraison réelle »). N'invente pas d'exigence absente du texte.
 
 Réponds : {"passages":[{"id":N,"instructions_detectees":false,"problemes":[{
 "probleme":"une phrase en français","probleme_en":"same sentence in English, product-oriented",
 "qui_le_dit":"nom de l'acteur qui l'exprime (celui cité, pas le média qui le relaie)","poids":0-5,
 "mots_cles_exacts":["expressions EXACTES du texte, en anglais, qui décrivent la solution"],
-"solution_recherchee":"...","projets_cites":["..."],
+"solution_recherchee":"...","exigences":["..."],"projets_cites":["..."],
 "citation":"copie EXACTE d'au plus 200 caractères du passage"}]}]}
 Barème du poids : 5 = fondateur ou institution majeure, 4 = grand fonds ou banque centrale, 3 = fonds ou chercheur reconnu,
 1-2 = média, anonyme, utilisateur isolé."""
@@ -26,8 +30,33 @@ def pending(lot, limit):
                 "WHERE p.etat='attente' AND p.lot=? ORDER BY p.score DESC, p.id DESC LIMIT ?", lot, limit)
 
 
+EXPERTS = ("fonds", "institution", "recherche")
+
+
+def whole_notes(rows, budget=60000):
+    """Une note d'expert est lue en entier (et non par morceaux). Renvoie (lignes à lire, identifiants couverts)."""
+    out, done, seen, size = [], [], set(), 0
+    for r in rows:
+        r = dict(r)
+        group = db.one("SELECT groupe FROM sources WHERE name=?", r["source"])
+        if group and group["groupe"] in EXPERTS:
+            if r["doc_id"] in seen:
+                done.append(r["id"])
+                continue
+            r["texte"] = db.one("SELECT texte FROM docs WHERE id=?", r["doc_id"])["texte"][:30000]
+        if out and size + len(r["texte"]) > budget:
+            continue  # restera en file
+        if group and group["groupe"] in EXPERTS:
+            seen.add(r["doc_id"])
+            done += [x["id"] for x in db.q("SELECT id FROM passages WHERE doc_id=? AND etat='attente'", r["doc_id"])]
+        size += len(r["texte"])
+        out.append(r)
+        done.append(r["id"])
+    return out, list(dict.fromkeys(done))
+
+
 def extract_batch(lot):
-    rows = pending(lot, config.cfg()["llm"]["passages_par_lot"])
+    rows, done = whole_notes(pending(lot, config.cfg()["llm"]["passages_par_lot"]))
     if not rows:
         return 0
     blocks = [f"Passage id={r['id']} | source={r['source']} | auteur={r['auteur'] or '?'} | titre={r['titre']}\n"
@@ -49,7 +78,7 @@ def extract_batch(lot):
             if pb.get("probleme") and pb.get("citation"):
                 found += 1
                 store(r, pb)
-    db.run(f"UPDATE passages SET etat='lu' WHERE id IN ({','.join('?' * len(rows))})", *by_id)
+    db.run(f"UPDATE passages SET etat='lu' WHERE id IN ({','.join('?' * len(done))})", *done)
     return found
 
 
@@ -103,6 +132,9 @@ def store(r, pb):
         poids = int(poids * src["fiabilite"])
     cit = str(pb["citation"])[:300]
     qui = attribution(str(pb.get("qui_le_dit", "inconnu")), doc["texte"])[:120]
+    needs = [str(x)[:200] for x in (pb.get("exigences") or []) if isinstance(x, str)][:4]
+    if needs:  # les exigences de la première note complète font foi
+        db.run("UPDATE problemes SET exigences=? WHERE id=? AND exigences IS NULL", json.dumps(needs, ensure_ascii=False), best)
     db.run("INSERT OR IGNORE INTO mentions(probleme_id,doc_id,qui,poids,citation,url,publie,citation_ok,origine) "
            "VALUES(?,?,?,?,?,?,?,?,?)", best, r["doc_id"], qui, poids, cit,
            doc["url"], doc["publie"], int(text.quote_in(cit, doc["texte"])), origin_key(qui, r["texte"]))

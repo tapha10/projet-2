@@ -96,6 +96,12 @@ Greenhouse / Lever / Ashby.
 | Seconde recherche | pistes en erreur, documentation complète, article d'un fonds disant avoir investi | pas de recherche web générale |
 | Grayscale, IMF, VanEck, Binance Research | NBER, NEP-PAY, discours Fed, CFTC, ESMA, Chainalysis, Coin Metrics, Artemis, Decentralised.co | ce ne sont pas les mêmes auteurs |
 
+## Solution complète seulement
+
+Les notes de fonds, d'institutions et de chercheurs sont lues en entier. Radar en tire le problème central et les
+fonctions qu'une solution doit avoir. Un projet n'est « solution » que si chacune est prouvée par une phrase de ses
+pages, pour un produit qui existe aujourd'hui. Le relevé et le récap ne montrent que ceux-là. Souvent : aucun.
+
 ## Qui est derrière
 
 `radar derriere <token>` (aucun appel au modèle). Chaque nom porte son niveau de preuve :
