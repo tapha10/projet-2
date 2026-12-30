@@ -105,6 +105,33 @@ def recent_posts(links, official, seen, limit=5, tries=16):
     return {u: t for _, u, t in sorted(found, reverse=True)[:limit]}
 
 
+TOKEN_DOC = re.compile(r"token[-_]?(disclosure|omics|distribution|unlock)|whitepaper", re.I)
+
+
+def token_documents(links, official, limit=4):
+    """Documents sur le token (pages et PDF) : c'est là que figure le calendrier de déblocage."""
+    out, queue, seen = {}, [l for l in links if TOKEN_DOC.search(l) and official(l)], set()
+    queue.sort(key=lambda l: (not l.lower().endswith(".pdf"), "disclosure" not in l.lower(), len(l)))
+    while queue and len(out) < limit and len(seen) < 8:
+        u = queue.pop(0)
+        if u in seen:
+            continue
+        seen.add(u)
+        try:
+            s, ctype, body = http.fetch(u, ttl=86400, timeout=40)
+        except Exception:
+            continue
+        if s >= 400:
+            continue
+        if "pdf" in ctype:
+            out[u] = text.pdf_text(body)[:200000]
+            continue
+        html = body.decode("utf-8", "replace")
+        out[u] = text.html_text(html)[1][:200000]
+        queue[:0] = [l for l in text.links(html, u) if l.lower().endswith(".pdf") and TOKEN_DOC.search(l) and official(l)]
+    return out
+
+
 def site_pages(p, max_pages=12):
     """Accueil, docs, tokenomics, conditions : {url: texte}, plus tous les liens vus. Cache 1 jour."""
     url = p["url"]
@@ -142,4 +169,5 @@ def site_pages(p, max_pages=12):
         if len(pages) == 1:
             queue += [f"https://docs.{dom}", url.rstrip("/") + "/terms"]
     pages.update(recent_posts(all_links, official, set(pages)))
+    pages.update(token_documents(all_links, official))
     return pages, all_links, raw

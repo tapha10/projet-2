@@ -202,3 +202,12 @@ def test_adresses_d_articles():
 def test_auteur_absent_du_texte_non_attribue():
     assert extract.attribution("Pantera (Raymond Yu)", "Cosmo Jiang writes about Pantera") == "Pantera"
     assert extract.attribution("Pantera (Cosmo Jiang)", "Cosmo Jiang writes") == "Pantera (Cosmo Jiang)"
+
+
+def test_deblocage_de_premiere_annee():
+    from radarlib import security
+    pages = {"u": "One third of the allocation unlocks at the end of the\nfirst year, followed by linear monthly unlocks."}
+    today = db.parse_date("2026-12-30")
+    assert security.first_year_cliff(pages, db.parse_date("2026-01-22"), today, 30)[0] == "2027-01-22"
+    assert security.first_year_cliff(pages, db.parse_date("2026-06-01"), today, 30) is None
+    assert security.first_year_cliff({"u": "no schedule"}, db.parse_date("2026-01-22"), today, 30) is None

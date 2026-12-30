@@ -98,6 +98,9 @@ def recalcul():
         if q and q.get("prix"):
             safety = security.check(p, q, pages, raw, d.get("unlock"), links)
             safety.pop("goplus", None)
+            if safety.get("unlock"):
+                d["unlock"] = safety["unlock"]
+                d["fenetre"] = dict(d["fenetre"], statut="🔴")
             d.update(prix=q, securite=safety, token=True, symbole=q["symbole"])
         sec = d.get("securite", {})
         before = d["score"]

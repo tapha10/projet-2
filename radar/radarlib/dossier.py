@@ -418,6 +418,8 @@ def build(slug, pid, match_info=None, lot="neuf", existing=None):
     if token:
         q = market.quote(p["gecko_id"], ttl=0) or q  # prix relu en direct
         safety = security.check(p, q, pages, raw, unlock, links)
+        if safety.get("unlock"):
+            unlock = safety["unlock"]
         safety.pop("goplus", None)
         dates = sorted([db.parse_date(m["publie"]) for m in ments if m["publie"]])
         recent = [d for d in dates if d >= db.now() - timedelta(days=config.cfg()["fenetre"]["declencheur_jours"])]

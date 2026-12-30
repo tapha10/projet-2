@@ -155,6 +155,31 @@ def coordinated_pump(symbol, name):
     return False
 
 
+CLIFF = re.compile(r"unlocks? at the end of the first year|(one[- ]year|1[- ]year|12[- ]months?) cliff|cliff of (one year|1 year|12 months)", re.I)
+
+
+def first_year_cliff(pages, listed, today, horizon):
+    """(date, page) du premier déblocage annuel s'il tombe dans l'horizon. listed = date de première cotation."""
+    if not listed:
+        return None
+    due = listed + timedelta(days=365)
+    if not today <= due <= today + timedelta(days=horizon):
+        return None
+    for url, t in pages.items():
+        if CLIFF.search(" ".join(t.split())):
+            return due.date().isoformat(), url
+    return None
+
+
+def listing_date(gecko_id):
+    """Première cotation, seulement si elle date de moins d'un an (au-delà, l'historique gratuit est tronqué)."""
+    d = http.try_json(f"https://api.coingecko.com/api/v3/coins/{gecko_id}/market_chart?vs_currency=usd&days=365&interval=daily", ttl=86400)
+    if not d or not d.get("prices"):
+        return None
+    first = db.parse_date("1970-01-01") + timedelta(milliseconds=d["prices"][0][0])
+    return first if (db.now() - first).days < 363 else None
+
+
 def check(p, q, pages, raw, unlock, links=()):
     """Renvoie {eliminatoires, non_verifies, contrat, goplus...}."""
     plats = market.contracts(p)
@@ -189,6 +214,10 @@ def check(p, q, pages, raw, unlock, links=()):
         d = db.parse_date(unlock["date"])
         if d and db.now() <= d <= db.now() + timedelta(days=e["unlock_horizon_jours"]):
             out["eliminatoires"].append(f"unlock de {unlock['pct']} % le {unlock['date'][:10]}")
+    cliff = p["gecko_id"] and first_year_cliff(pages, listing_date(p["gecko_id"]), db.now(), e["unlock_horizon_jours"])
+    if cliff:
+        out["unlock"] = {"date": cliff[0], "pct": None, "url": cliff[1], "estime": True}
+        out["eliminatoires"].append(f"premier déblocage de fin de première année vers le {cliff[0]} (montant à lire : {cliff[1]})")
     if coordinated_pump(q["symbole"], p["nom"]):
         out["eliminatoires"].append("plusieurs comptes poussent le token avec le même texte (pump organisé)")
     return out
