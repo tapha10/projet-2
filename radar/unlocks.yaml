@@ -1,0 +1,7 @@
+# Calendriers lus à la main quand Radar ne peut pas les lire (image, PDF illisible).
+gaib:
+  pct: 10          # % de l'offre en circulation libéré par mois, d'après le tableau officiel (lecture du 2026-12-30)
+  jour: 19         # lancement le 2025-11-19, libération supposée mensuelle à cette date
+  debut: "2026-11-19"
+  fin: "2028-11-19"
+  url: "https://docs.gaib.ai"

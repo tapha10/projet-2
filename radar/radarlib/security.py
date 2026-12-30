@@ -1,5 +1,7 @@
 """Éliminatoires, quel que soit le score."""
 import re
+
+import yaml
 from datetime import timedelta
 
 from . import config, db, http, market, projects, text
@@ -171,6 +173,21 @@ def first_year_cliff(pages, listed, today, horizon):
     return None
 
 
+def manual_unlock(slug, today, path=None):
+    """Prochain déblocage mensuel noté à la main dans unlocks.yaml."""
+    path = path or config.ROOT / "unlocks.yaml"
+    u = (yaml.safe_load(path.read_text(encoding="utf-8")) or {}).get(slug) if path.exists() else None
+    if not u:
+        return None
+    y, m = today.year, today.month
+    for _ in range(3):
+        due = today.replace(year=y, month=m, day=min(u["jour"], 28))
+        if due >= today and str(u["debut"]) <= due.date().isoformat() <= str(u["fin"]):
+            return {"date": due.date().isoformat(), "pct": u["pct"], "url": u["url"], "estime": True}
+        y, m = (y + 1, 1) if m == 12 else (y, m + 1)
+    return None
+
+
 def listing_date(gecko_id):
     """Première cotation, seulement si elle date de moins d'un an (au-delà, l'historique gratuit est tronqué)."""
     d = http.try_json(f"https://api.coingecko.com/api/v3/coins/{gecko_id}/market_chart?vs_currency=usd&days=365&interval=daily", ttl=86400)
@@ -214,6 +231,10 @@ def check(p, q, pages, raw, unlock, links=()):
         d = db.parse_date(unlock["date"])
         if d and db.now() <= d <= db.now() + timedelta(days=e["unlock_horizon_jours"]):
             out["eliminatoires"].append(f"unlock de {unlock['pct']} % le {unlock['date'][:10]}")
+    noted = manual_unlock(p["slug"], db.now())
+    if noted and noted["pct"] > e["unlock_max_pct"] and db.parse_date(noted["date"]) <= db.now() + timedelta(days=e["unlock_horizon_jours"]):
+        out["unlock"] = noted
+        out["eliminatoires"].append(f"déblocage d'environ {noted['pct']} % de l'offre en circulation le {noted['date']}")
     cliff = p["gecko_id"] and first_year_cliff(pages, listing_date(p["gecko_id"]), db.now(), e["unlock_horizon_jours"])
     if cliff:
         out["unlock"] = {"date": cliff[0], "pct": None, "url": cliff[1], "estime": True}

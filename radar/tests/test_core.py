@@ -211,3 +211,9 @@ def test_deblocage_de_premiere_annee():
     assert security.first_year_cliff(pages, db.parse_date("2026-01-22"), today, 30)[0] == "2027-01-22"
     assert security.first_year_cliff(pages, db.parse_date("2026-06-01"), today, 30) is None
     assert security.first_year_cliff({"u": "no schedule"}, db.parse_date("2026-01-22"), today, 30) is None
+
+
+def test_deblocage_note_a_la_main():
+    from radarlib import security
+    u = security.manual_unlock("gaib", db.parse_date("2026-12-30"))
+    assert u["date"] == "2027-01-19" and u["pct"] == 10
